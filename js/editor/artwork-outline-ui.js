@@ -84,7 +84,7 @@ function initializeArtworkOutlineEditor() {
 
     const formatMm = value => Number(value.toPrecision(12)).toString();
     function updateMeasurement(normalized) {
-        const measured = normalized.length ? measureArtworkOutline(draft, frame, selected, edgeLength.valueAsNumber) : null;
+        const measured = normalized.length ? measureArtworkOutline(draft, frame, selected, Number(edgeLength.value)) : null;
         confirm.disabled = !measured;
         dimensions.textContent = measured
             ? `幅 ${Number(measured.widthMm.toFixed(2))} × 高さ ${Number(measured.heightMm.toFixed(2))} mm` : '';
