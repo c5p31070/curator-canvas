@@ -166,6 +166,8 @@ function initializeCreationSettingsUi() {
 
     window.addEventListener("keydown", function(e) {
 
+        if (e.isComposing || e.keyCode === 229) return;
+
         if (window.CURATOR_ROLE === 'viewer' && (
             e.key === 'Delete' || e.key === 'r' || e.key === 'R' ||
             ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase()))

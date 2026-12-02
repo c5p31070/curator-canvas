@@ -358,7 +358,7 @@ function initializeObjectControlsUi() {
             if (artworkGroup.artworkCenterHeightCm != null) window.shareArtworkCenterHeight(artworkGroup);
             canvas.add(artworkGroup);
 
-            if (artworkGroup.visible !== false) canvas.setActiveObject(artworkGroup);
+            if (artworkGroup.visible !== false) window.selectAddedArtwork(artworkGroup);
 
             canvas.renderAll();
 

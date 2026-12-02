@@ -1,5 +1,11 @@
 // 選択した展示物やピンの編集欄、情報ポップアップ、入力内容の即時反映を管理します。
 function initializeItemDetailsUi() {
+    let selectingAddedArtwork = false;
+    window.selectAddedArtwork = artwork => {
+        selectingAddedArtwork = true;
+        try { canvas.setActiveObject(artwork); }
+        finally { selectingAddedArtwork = false; }
+    };
     let selectedItemForEditing = null;
     const itemEditorFields = document.getElementById('itemEditorFields');
     const itemEditorStatus = document.getElementById('itemEditorStatus');
@@ -75,7 +81,7 @@ function initializeItemDetailsUi() {
             if (itemEditorStatus) itemEditorStatus.textContent = 'キャンバス上の展示物またはピンを選択してください。';
             return;
         }
-        window.activateToolPanel?.('edit');
+        if (!selectingAddedArtwork) window.activateToolPanel?.('edit');
         if (itemEditorStatus) {
             itemEditorStatus.textContent = selectedItemForEditing.isArtwork
                 ? (selectedItemForEditing.isFixture ? '展示物の情報を編集できます。' : `No.${window.getArtworkNumber(selectedItemForEditing)}`)
@@ -185,6 +191,9 @@ function initializeItemDetailsUi() {
     const touchPoint = event => event?.changedTouches?.[0] || event?.touches?.[0] || event;
     canvas.on('mouse:down', event => {
         hideItemTooltip();
+        // 追加直後から選択されたままの作品でも、図面で押せば編集へ移る。
+        if (isEditableCanvasItem(event.target) && event.target === canvas.getActiveObject() &&
+            !document.querySelector('[data-tool-panel="edit"].is-open')) window.activateToolPanel?.('edit');
         const point = touchPoint(event.e);
         tapStart = (event.e?.touches || event.e?.pointerType === 'touch' || event.e?.pointerType === 'pen')
             ? { target: event.target, x: point.clientX, y: point.clientY, moved: event.e?.touches?.length > 1 } : null;
@@ -359,7 +368,10 @@ function initializeItemDetailsUi() {
 
     [itemNameInput, itemDescriptionInput, itemWidthInput, itemHeightInput, itemDepthInput, itemPinNumberInput, itemCenterHeightInput, hangingDropInput]
         .filter(Boolean)
-        .forEach(input => input.addEventListener('input', () => applyItemEdit()));
+        .forEach(input => {
+            input.addEventListener('input', event => { if (!event.isComposing) applyItemEdit(); });
+            input.addEventListener('compositionend', () => applyItemEdit());
+        });
     sculptureShapeInput.addEventListener('change', () => applyItemEdit());
 
     itemAngleInput?.addEventListener('input', () => {
