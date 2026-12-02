@@ -7,6 +7,7 @@ function getCustomProperties() {
         'isArtwork',
         'isMovableWall', 'movableWallId', 'movableWallName', 'movableWallNumber', 'movableFloorId', 'movableFrontId', 'movableBackId',
         'movableWallSlotId',
+        'movableWallLengthAnchor',
         'movableLeftId', 'movableRightId',
         'isShapeObject',
         'shapeKind',
@@ -234,6 +235,7 @@ function redo() {
 
 async function applyStateData(jsonString, callback) {
     window.cancelDimensionDrawing?.();
+    window.cancelMovableWallDrawing?.();
     window.cancelLightingPlacement?.();
 
     try {

@@ -393,6 +393,7 @@ header h1 .brand-subtitle {
 .perspective-wall-endpoint-active { stroke: #853f4a; stroke-width: 10px; }
 .perspective-wall-preview { stroke: #853f4a; stroke-width: 2px; stroke-dasharray: 5 3; }
 .perspective-picker[data-kind="camera"] { touch-action: none; }
+.movable-wall-picker { touch-action: none; }
 .perspective-camera-arrow, .perspective-camera-arrow-outline {
     fill: none;
     stroke-linecap: round;

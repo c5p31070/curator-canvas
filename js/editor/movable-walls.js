@@ -242,14 +242,17 @@
         saveState();
     }
 
-    async function addWall() {
+    async function addWall(placement = null) {
         if (!requireVenueScale()) return;
         if (!canEdit() || isTransitioning || isUndoRedoOperation) return;
-        const data = parameters();
+        const data = placement ? { width: placement.widthCm, depth: placement.depthCm, angle: placement.angle } : parameters();
         if (!data) return;
-        const slot = window.getChosenMovableWallSlot?.();
+        if (placement && (![data.width, data.depth, data.angle, placement.x, placement.y].every(Number.isFinite) ||
+            data.width < 1 || data.width > 10000 || data.depth < 1 || data.depth > 10000)) return;
+        const slot = placement ? null : window.getChosenMovableWallSlot?.();
         if (isPublicFloor(selectedFloorId) && !slot) return alert('公募展では設置する固定位置を選択してください。未登録の場合は管理者モードで登録してください。');
         window.cancelLightingPlacement?.();
+        window.cancelMovableWallDrawing?.();
         window.cancelDimensionDrawing?.();
         if (isFreeDrawingMode) toggleFreeDrawingMode(false);
         if (currentViewMode !== 'floor' && !await switchViewMode('floor')) return;
@@ -266,20 +269,23 @@
                 originX: 'center', originY: 'center' }),
             new fabric.Text(circled(number), { fontSize: 8, fill: '#edf2f5', fontFamily: 'sans-serif',
                 originX: 'center', originY: 'center' })
-        ], { left: slot?.x ?? center.left, top: slot?.y ?? center.top, originX: 'center', originY: 'center', angle: slot?.angle ?? data.angle,
+        ], { left: placement?.x ?? slot?.x ?? center.left, top: placement?.y ?? slot?.y ?? center.top, originX: 'center', originY: 'center', angle: slot?.angle ?? data.angle,
             isMovableWall: true, movableWallId: id, movableWallName: name, movableWallNumber: number, movableFloorId: selectedFloorId,
             movableFrontId: `movable_${id}_front`, movableBackId: `movable_${id}_back`,
             movableWallSlotId: slot?.id || null,
+            movableWallLengthAnchor: placement ? 'start' : null,
             cmWidth: data.width, cmDepth: data.depth, cmHeight: venueMovableWallDefaults().height, objectCaching: false });
         window.configureMovableWall(wall);
-        if (!slot) window.snapObjectToGrid?.(wall);
+        if (!slot && !placement) window.snapObjectToGrid?.(wall);
         isUndoRedoOperation = true;
         try { registerFaces(wall); canvas.add(wall); }
         finally { isUndoRedoOperation = false; }
         canvas.setActiveObject(wall);
         canvas.requestRenderAll();
         saveState();
+        return wall;
     }
+    window.addMovableWallFromLine = placement => addWall(placement);
 
     function updateWall() {
         if (!selected || !canEdit() || isTransitioning) return;
@@ -287,6 +293,9 @@
         if (!data) return;
         const slot = window.getChosenMovableWallSlot?.();
         if (slot && window.isMovableWallSlotOccupied(slot.id, selected)) return alert('この固定位置には既に壁があります。');
+        // 線で描いた壁は長さを直しても、描き始めた端を動かさない。
+        const start = !slot && selected.movableWallLengthAnchor === 'start'
+            ? window.getMovableWallDrawingEnds?.(selected)?.start : null;
         selected.cmWidth = data.width;
         selected.cmDepth = data.depth;
         if (slot) {
@@ -298,6 +307,13 @@
             selected.set('angle', data.angle);
         }
         window.configureMovableWall(selected);
+        if (start) {
+            const radians = selected.angle * Math.PI / 180;
+            const half = data.width * (configuredScale ?? .5) / 2;
+            selected.setPositionByOrigin(new fabric.Point(start.x + Math.cos(radians) * half,
+                start.y + Math.sin(radians) * half), 'center', 'center');
+            selected.setCoords();
+        }
         registerFaces(selected);
         refreshPanel(selected);
         canvas.requestRenderAll();
@@ -541,7 +557,7 @@
         }
         window.addEventListener('resize', scheduleFaceLabels);
         scheduleFaceLabels();
-        document.getElementById('btnAddMovableWall')?.addEventListener('click', addWall);
+        document.getElementById('btnAddMovableWall')?.addEventListener('click', () => addWall());
         document.getElementById('btnUpdateMovableWall')?.addEventListener('click', updateWall);
         document.getElementById('btnDeleteMovableWall')?.addEventListener('click', () => deleteSelectedWall());
         document.getElementById('movableWallFrontUnused')?.addEventListener('change', event => setFaceUnused('front', event.target.checked));

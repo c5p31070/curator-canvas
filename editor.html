@@ -454,6 +454,14 @@
                 </div>
                 <label class="lighting-visibility"><input type="checkbox" data-movable-slot-visibility checked>固定位置を表示</label>
                 <button id="btnAddMovableWall" class="btn btn-secondary" type="button">移動壁を追加</button>
+                <div class="drawing-subsection">
+                    <div class="form-group" data-tooltip="空欄は自由な角度。壁の端からは延長方向、固定壁の途中からは壁に直角の方向を0°として時計回りに指定します。">
+                        <label for="movableWallJoinAngle">接続角度 (°)</label>
+                        <input id="movableWallJoinAngle" class="form-control" type="number" step="1">
+                    </div>
+                    <button id="btnDrawMovableWall" class="btn btn-secondary" type="button" aria-pressed="false" data-tooltip="厚さを指定し、始点→終点を指定。壁の端に吸着します。Shiftで水平・垂直、Escで終了。">線で追加</button>
+                    <p id="movableWallDrawStatus" class="field-note" role="status"></p>
+                </div>
                 <div id="movableWallSelection" class="drawing-subsection" hidden>
                     <h3>選択中の移動壁</h3>
                     <div class="form-row" data-tooltip="使用中の番号を指定すると、その壁と番号を入れ替えます。">
@@ -1111,6 +1119,7 @@
     <script src="js/editor/lighting.js" defer></script>
     <script src="js/editor/copy-light-rails.js" defer></script>
     <script src="js/editor/movable-walls.js" defer></script>
+    <script src="js/editor/movable-wall-drawing.js" defer></script>
     <script src="js/editor/movable-wall-slots.js" defer></script>
     <script src="js/editor/pdf.js" defer></script>
     <script src="js/editor/ui-navigation.js" defer></script>

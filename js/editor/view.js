@@ -396,6 +396,7 @@ function updateFloorTabs() {
 async function handleFloorSelectChange(floorId, skipSave = false, mode = 'floor') {
     if (!FLOOR_PLANS[floorId] || isTransitioning) return;
     if (selectedFloorId === floorId && currentViewMode === mode && diagramReady) return;
+    window.cancelMovableWallDrawing?.();
     window.cancelDimensionDrawing?.();
     window.cancelLightingPlacement?.();
     window.flushPendingItemEditHistory?.();
@@ -461,6 +462,7 @@ async function switchViewMode(
     callback = null,
     skipCapture = false
 ) {
+    window.cancelMovableWallDrawing?.();
     window.cancelMovableWallSlotPick?.();
     window.cancelPerspectivePick?.();
     window.endShapeFreeTransform?.();

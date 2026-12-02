@@ -9,6 +9,7 @@ function initializeToolPalette() {
 
     const activate = (tool, toggle = false) => {
         if (tool === 'setup' && window.CURATOR_ROLE === 'guest') return;
+        window.cancelMovableWallDrawing?.();
         window.cancelPerspectivePick?.();
         window.cancelMovableWallSlotPick?.();
         if (tool !== 'draw') window.endShapeFreeTransform?.();
