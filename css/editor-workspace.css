@@ -220,6 +220,15 @@ header h1 .brand-subtitle {
 @media (max-width: 900px) {
     .current-exhibition-name { margin: 0 6px; font-size: 10px; }
 }
+.sidebar .movable-wall-number-control {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px;
+}
+.sidebar .movable-wall-number-control .form-control { min-width: 0; width: 100%; }
+.sidebar .movable-wall-number-control .btn { width: auto; margin: 0; white-space: nowrap; }
+
 .drawing-subsection + .drawing-subsection {
     margin-top: 10px;
     padding-top: 8px;
