@@ -64,6 +64,8 @@ window.updateArtworkCatalogEntry = obj => {
         cmHeight: Number(obj.cmHeight) || 100,
         cmDepth: Number(obj.cmDepth) || 5,
         artworkOutline: obj.artworkOutline,
+        artworkImage: artworkImageSource(obj),
+        artworkImageRotation: artworkImageRotation(obj),
         artworkCenterHeightCm: window.getArtworkCenterHeightCm(obj)
     }, obj.artworkCatalogId);
 };
@@ -85,6 +87,8 @@ window.migrateArtworkCatalogFromPlans = () => {
                     cmHeight: Number(obj.cmHeight) || 100,
                     cmDepth: Number(obj.cmDepth) || 5,
                     artworkOutline: obj.artworkOutline,
+                    artworkImage: artworkImageSource(obj),
+                    artworkImageRotation: artworkImageRotation(obj),
                     artworkCenterHeightCm: window.getArtworkCenterHeightCm(obj)
                 }, obj.artworkCatalogId || '');
             }
@@ -134,6 +138,7 @@ function initializeObjectControlsUi() {
         const item = savedArtworkCatalog.find(entry => entry.id === savedArtworkSelect?.value);
         if (!item || !addButton) return;
         document.getElementById('artworkName').value = item.name;
+        window.setPendingArtworkImage?.(item.artworkImage || '', item.artworkImageRotation);
         document.getElementById('artworkDescription').value = item.description || '';
         document.getElementById('displayType').value = item.displayType || 'wall';
         document.getElementById('hangingArtworkDrop').value = cmToMm(hangingArtworkDropCm(item));
@@ -255,6 +260,8 @@ function initializeObjectControlsUi() {
                 cmHeight: cmH,
                 cmDepth: cmD,
                 artworkOutline,
+                artworkImage: window.getPendingArtworkImage?.() || '',
+                artworkImageRotation: window.getPendingArtworkImageRotation?.() || 0,
                 artworkCenterHeightCm: centerHeight
             }, preferredCatalogId);
 
@@ -318,6 +325,8 @@ function initializeObjectControlsUi() {
                         artworkName: nameText,
                         artworkCatalogId: catalogId,
                         artworkOutline,
+                        artworkImage: window.getPendingArtworkImage?.() || '',
+                        artworkImageRotation: window.getPendingArtworkImageRotation?.() || 0,
                         artworkNumber: savedArtworkCatalog.find(item => item.id === catalogId)?.artworkNumber,
                         description: descriptionEl ? descriptionEl.value.trim() : '',
 

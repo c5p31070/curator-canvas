@@ -18,6 +18,8 @@ function getCustomProperties() {
         'artworkNumber',
         'artworkCatalogId',
         'artworkOutline',
+        'artworkImage',
+        'artworkImageRotation',
         'description',
         'isPin',
         'pinName',
@@ -100,6 +102,7 @@ function getSerializedCanvasData() {
 
     const data = {
         exhibitionTitle: exhibitionTitle,
+        perspectiveAppearance: { ...perspectiveAppearance },
         venueId: activeVenueId,
         scale: currentScale,
         currentViewMode: currentViewMode,
@@ -113,6 +116,7 @@ function getSerializedCanvasData() {
     Object.assign(data, window.getLayoutVariantsData?.(data));
     if (window.getVenueLightingData) data.venueLightingData = window.getVenueLightingData();
     if (window.getVenueWallData) data.venueWallData = window.getVenueWallData();
+    window.compactPerspectiveArtworkImages?.(data);
     return JSON.stringify(data);
 }
 
@@ -121,7 +125,12 @@ function saveLocalStorage(snapshot) {
 
     try {
         const json = snapshot ?? getSerializedCanvasData();
-        editorStorage.setItem(STORAGE_KEY, json);
+        let localSaved = true;
+        try { editorStorage.setItem(STORAGE_KEY, json); }
+        catch (error) {
+            localSaved = false;
+            console.warn('端末の保存容量が不足しています。共有保存は引き続き試みます。', error);
+        }
         queueCloudExhibitionSave(json);
 
         const statusEl = document.getElementById("saveStatus");
@@ -133,7 +142,8 @@ function saveLocalStorage(snapshot) {
                 second: '2-digit'
             });
 
-            statusEl.innerText = `自動保存済み (${timeStr})`;
+            statusEl.innerText = localSaved ? `自動保存済み (${timeStr})`
+                : '端末への保存に失敗しました。共有保存の完了を確認してください。';
         }
     } catch (e) {
         console.error("ローカルストレージへの保存に失敗しました:", e);
@@ -242,6 +252,7 @@ async function applyStateData(jsonString, callback) {
         window.rememberLegacyVenueWalls?.(parsed);
         window.restoreVenueLightingData?.(parsed);
         window.restoreLayoutVariants?.(parsed);
+        window.restorePerspectiveAppearance?.(parsed.perspectiveAppearance);
 
         const exhibitionTitle =
             parsed.exhibitionTitle || "";

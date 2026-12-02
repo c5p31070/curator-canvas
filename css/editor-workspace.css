@@ -623,3 +623,12 @@ body > header .brand-wordmark { font-family: var(--cc-wordmark-font) !important;
 @media (max-width: 700px) {
     .current-exhibition-name { margin-inline: 6px; padding-left: 6px; }
 }
+
+/* 作品画像の設定は図面の操作を邪魔しない小さなプレビューにまとめます。 */
+.artwork-image-preview { display: block; max-width: 100%; max-height: 120px; margin: 5px 0; object-fit: contain; }
+.artwork-image-preview[hidden] { display: none; }
+
+/* 画像だけを回転しても、プレビューが入力欄へはみ出さないようにします。 */
+.artwork-image-preview-frame { display: flex; align-items: center; justify-content: center; height: 132px; overflow: hidden; }
+.artwork-image-preview-frame[hidden] { display: none; }
+.artwork-image-preview-frame .artwork-image-preview { max-width: 120px; max-height: 120px; margin: 0; }

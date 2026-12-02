@@ -84,6 +84,7 @@ async function applyVariantLayout(variant, sharedState) {
         venueId: sharedState.venueId,
         scale: sharedState.scale,
         savedArtworkCatalog: sharedState.savedArtworkCatalog,
+        perspectiveAppearance: sharedState.perspectiveAppearance,
         layoutVariants,
         selectedLayoutVariantId
     };

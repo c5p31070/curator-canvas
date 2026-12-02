@@ -639,6 +639,14 @@
                     </div>
                     <button id="btnRemoveWallExhibition" class="btn btn-secondary" type="button" hidden>壁面全体の展示を解除</button>
                 </div>
+                <div id="artworkImageFields" class="form-group" hidden>
+                        <label for="artworkImage">作品画像（パース用）</label>
+                        <input id="artworkImage" class="form-control" type="file" accept="image/jpeg,image/png,image/webp">
+                        <div class="artwork-image-preview-frame" hidden><img id="artworkImagePreview" class="artwork-image-preview" alt="作品画像" hidden></div>
+                        <button id="artworkImageRotate" class="btn btn-secondary" type="button" disabled>画像を90°回転</button>
+                        <button id="artworkImageRemove" class="btn btn-secondary" type="button" disabled>画像を解除</button>
+                    </div>
+
                 <button id="addArtwork" class="btn btn-primary">
                     展示物を追加
                 </button>
@@ -753,6 +761,14 @@
                         <label for="editItemName">名前 / ラベル</label>
                         <input id="editItemName" class="form-control" type="text">
                     </div>
+                    <div id="editArtworkImageFields" class="form-group" hidden>
+                        <label for="editArtworkImage">作品画像（パース用）</label>
+                        <input id="editArtworkImage" class="form-control" type="file" accept="image/jpeg,image/png,image/webp">
+                        <div class="artwork-image-preview-frame" hidden><img id="editArtworkImagePreview" class="artwork-image-preview" alt="作品画像" hidden></div>
+                        <button id="editArtworkImageRotate" class="btn btn-secondary" type="button" disabled>画像を90°回転</button>
+                        <button id="editArtworkImageRemove" class="btn btn-secondary" type="button" disabled>画像を解除</button>
+                    </div>
+
                     <div id="itemArtworkDimensions" hidden>
                         <div id="editHangingArtworkFields" class="form-group" hidden>
                             <label for="editHangingArtworkDrop">天井から展示物の上端まで (mm)</label>
@@ -872,7 +888,8 @@
                 </div>
             </section>
             <section class="panel-section tool-panel" data-tool-panel="perspective">
-                <h2>パース試作</h2>
+                <h2>パース</h2>
+                <div class="form-group"><label for="perspectiveWallColor">壁の色（この展覧会）</label><input id="perspectiveWallColor" class="form-control" type="color" value="#eeeae4"></div>
                 <div class="form-group">
                     <label for="perspectiveEyeHeight">視点の高さ (mm)</label>
                     <input id="perspectiveEyeHeight" class="form-control" type="number" min="500" max="2500" value="1600" step="10">
@@ -1085,6 +1102,7 @@
     <script src="js/editor/interaction.js" defer></script>
     <script src="js/editor/dimensions.js" defer></script>
     <script src="js/editor/artwork-wall-distances.js" defer></script>
+    <script src="js/editor/perspective-materials.js" defer></script>
     <script src="js/editor/perspective.js" defer></script>
     <script src="js/editor/perspective-navigation.js" defer></script>
     <script src="js/editor/mobile-layout.js" defer></script>

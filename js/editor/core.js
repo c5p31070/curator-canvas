@@ -84,9 +84,9 @@ let currentViewMode = 'floor';
 let isAdminMode = false;
 let floorPlanJsonData = null;
 const SPECIAL_FLOOR_PLANS = {
-    lobby: { title: 'ロビー階', image: 'images/LBF01.png' },
-    floor1: { title: '1階', image: 'images/1F01.png' },
-    floor2: { title: '2階', image: 'images/2F01.png' }
+    lobby: { title: 'ロビー階', image: 'images/LBF001.png' },
+    floor1: { title: '1階', image: 'images/floor1_001.png' },
+    floor2: { title: '2階', image: 'images/floor2_001.png' }
 };
 const PUBLIC_ROOMS = ['01', '02', '03', '04'];
 const publicRoomTitle = room => `第${Number(room)}公募展会場`;

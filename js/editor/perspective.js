@@ -1,8 +1,7 @@
 // 図面の位置と実寸から会場の3Dモデルを組み立て、展示物・照明を含むパースを描画します。
 // The floor guide and perspective scene use the same venue wall positions.
 (() => {
-    // 縦方向の視野角50度から、透視投影と番号表示に共通の倍率を求めます。
-    const perspectiveProjectionScale = 1 / Math.tan(50 * Math.PI / 360);
+    const threeRendererURL = new URL('perspective-three.mjs', document.currentScript.src).href;
     const $ = id => document.getElementById(id);
     const loadAnchors = () => Object.fromEntries(Object.entries(wallPlanJsonData)
         .filter(([, wall]) => !wall.movableWallId && wall.planPosition)
@@ -13,7 +12,6 @@
     let picker = null;
     let busy = false;
     let savingWallPosition = false;
-    let renderer = null;
     let wallGuide = null;
     let guideFrame = null;
     let guideSignature = '';
@@ -428,8 +426,19 @@
         for (const i of d ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) out.push(...corners[i], ...direction, ...color, opacity[i]);
     }
     const quad = (out, a, b, c, d, color, opacity) => meshFace(out, [a, b, c, d], color, opacity);
+    function wallArtworkShadow(out, surface, halfW, halfH, depth) {
+        const spread = Math.min(12, Math.max(3, depth * .8));
+        const inner = [[-halfW,-halfH],[halfW,-halfH],[halfW,halfH],[-halfW,halfH]];
+        const outer = [[-halfW-spread,-halfH-spread],[halfW+spread,-halfH-spread],
+            [halfW+spread,halfH+spread],[-halfW-spread,halfH+spread]];
+        for (let i=0;i<4;i++) {
+            const j=(i+1)%4;
+            quad(out,surface(...inner[i],.2),surface(...inner[j],.2),surface(...outer[j],.2),surface(...outer[i],.2),
+                [.055,.05,.045],[.18,.18,0,0]);
+        }
+    }
     // A soft contact shadow around a floor footprint, without a full scene light simulation.
-    function contactShadow(out, points, spread = 18) {
+    function contactShadow(out, points, spread = 30) {
         const outer = points.map((point, i) => {
             const fromPrevious = unit(points[(i + points.length - 1) % points.length], point);
             const fromNext = unit(points[(i + 1) % points.length], point);
@@ -439,8 +448,45 @@
         for (let i = 0; i < points.length; i++) {
             const j = (i + 1) % points.length;
             quad(out, pointAt(points[i], .25), pointAt(points[j], .25),
-                pointAt(outer[j], .25), pointAt(outer[i], .25), [.07, .09, .1], [.36, .36, 0, 0]);
+                pointAt(outer[j], .25), pointAt(outer[i], .25), [.07, .09, .1], [.25, .25, 0, 0]);
         }
+    }
+    // 作品画像は寸法を変えず、作品面に沿ったテクスチャとして貼ります。
+    function addArtworkImage(images, vertices, artwork, surface, outline = null) {
+        const source = artworkImageSource(artwork);
+        if (!source || !isArtworkImageType(artwork)) return;
+        const triangles = outline?.length ? triangulateArtworkOutline(outline).map(triangle => triangle.map(([x,y]) => [x,1-y]))
+            : [[[0,0],[1,0],[1,1]],[[0,0],[1,1],[0,1]]];
+        const data = [];
+        for (const triangle of triangles) {
+            const face = [];
+            meshFace(face, triangle.map(([u,v]) => surface(u,v,.24)), [.70,.70,.70]);
+            for (let i=0;i<face.length/10;i++) data.push(...face.slice(i*10,i*10+10),...triangle[i]);
+        }
+        const origin = surface(0,0,0);
+        const aspect = Math.hypot(...subtract(surface(1,0,0),origin)) / Math.hypot(...subtract(surface(0,1,0),origin));
+        images.push({ source, vertices: data, aspect, rotation: artworkImageRotation(artwork) });
+        let box = [.76,.84,.96,.97];
+        if (outline?.length) {
+            const width = Number(artwork.cmWidth), height = Number(artwork.cmHeight);
+            const area = artworkOutlineLabelArea(outline, triangulateArtworkOutline(outline),width,height);
+            if (!area) return;
+            box = [.5+(area.x-area.size*.4)/width,.5-(area.y+area.size*.4)/height,
+                .5+(area.x+area.size*.4)/width,.5-(area.y-area.size*.4)/height];
+        }
+        const [u,v,U,V] = box;
+        quad(vertices,surface(u,v,.32),surface(U,v,.32),surface(U,V,.32),surface(u,V,.32),[.88,.88,.84]);
+        numberOnFace(vertices,artwork.artworkNumber,surface(u,v,.35),surface(U,v,.35),surface(u,V,.35),true);
+    }
+    async function decodeArtworkImages(images) {
+        const loading = new Map();
+        for (const face of images) {
+            if (!loading.has(face.source)) loading.set(face.source,new Promise(resolve => {
+                const image = new Image(); image.onload = () => resolve(image); image.onerror = () => resolve(null); image.src = face.source;
+            }));
+        }
+        await Promise.all(images.map(async face => { face.image = await loading.get(face.source); }));
+        return images.filter(face => face.image);
     }
     const pointAt = (p, height) => [p.x, height, p.z];
     const colors = {
@@ -517,7 +563,7 @@
         numberOnFace(vertices, number, front(.37,base*.83), front(.63,base*.83), front(.37,base*.53), true);
     }
 
-    function addHangingArtwork(vertices, points, artwork, ceiling) {
+    function addHangingArtwork(vertices, points, artwork, ceiling, images = []) {
         const height = Number(artwork.cmHeight), drop = hangingArtworkDropCm(artwork);
         const top = ceiling-drop, bottom = top-height;
         if (!Number.isFinite(drop) || drop < 0 || !(height > 0) || bottom < 0) return null;
@@ -540,6 +586,7 @@
             const insetY = panel ? border/height : .25;
             quad(vertices,p(insetX,insetY,.03),p(1-insetX,insetY,.03),
                 p(1-insetX,1-insetY,.03),p(insetX,1-insetY,.03),colors.artwork);
+            if (panel) addArtworkImage(images,vertices,artwork,(u,v,o) => p(insetX+u*(1-2*insetX),insetY+v*(1-2*insetY),o));
             numberOnFace(vertices,artwork.artworkNumber,p(insetX,insetY,.08),
                 p(1-insetX,insetY,.08),p(insetX,1-insetY,.08),true);
         }
@@ -636,294 +683,9 @@
                 : Math.hypot(points[2].x-points[0].x, points[2].z-points[0].z)/2 };
     }
 
-    function renderPerspective(vertices, shadows, spots, start, direction, eyeHeight, pitch = 0, glass = [], sculptureLabels = []) {
-        const surface = $('perspectiveCanvas');
-        if (!renderer) {
-            const gl = surface.getContext('webgl', { antialias: true, preserveDrawingBuffer: true });
-            if (!gl) throw new Error('このブラウザーでは3D描画を利用できません。');
-            const compile = (type, source) => {
-                const shader = gl.createShader(type);
-                gl.shaderSource(shader, source);
-                gl.compileShader(shader);
-                if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error('3D描画を準備できませんでした。');
-                return shader;
-            };
-            const program = gl.createProgram();
-            const precision = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision ? 'highp' : 'mediump';
-            gl.attachShader(program, compile(gl.VERTEX_SHADER, [
-                'precision ' + precision + ' float;',
-                'attribute vec3 p; attribute vec3 n; attribute vec4 c;',
-                'varying vec3 position; varying vec3 normal; varying vec4 color;',
-                'uniform float aspect; uniform float projectionScale;',
-                'void main(){',
-                'position=p; normal=n; color=c;',
-                'gl_Position=vec4(p.x*projectionScale/aspect,p.y*projectionScale,p.z*1.000004-4.000008,p.z);',
-                '}'
-            ].join('\n')));
-            gl.attachShader(program, compile(gl.FRAGMENT_SHADER, [
-                'precision ' + precision + ' float;',
-                'varying vec3 position; varying vec3 normal; varying vec4 color;',
-                'uniform int lightPass; uniform vec3 lightPosition; uniform vec3 lightDirection;',
-                'uniform vec3 patchCenter; uniform vec3 patchNormal; uniform vec3 patchLong; uniform vec3 patchCross;',
-                'uniform vec3 patchSize; uniform bool fixedPatch;',
-                'uniform bool useLightDepth; uniform sampler2D lightDepth;',
-                'uniform vec3 lightRight; uniform vec3 lightUp;',
-                'void main(){',
-                'if(lightPass==0){gl_FragColor=color;return;}',
-                'vec3 ray=lightPosition-position;',
-                'float distanceMeters=max(length(ray/100.0),0.01);',
-                'vec3 towardLight=(ray/100.0)/distanceMeters;',
-                'float cone=smoothstep(0.9681,0.9998,dot(-towardLight,lightDirection));',
-                'vec3 facing=dot(normal,-position)>=0.0?normal:-normal;',
-                'float intensity=cone*max(dot(facing,towardLight),0.0)/(1.0+0.022*distanceMeters*distanceMeters);',
-                'if(fixedPatch) intensity=0.0;',
-                'if(patchSize.x>0.0 && abs(dot(normal,patchNormal))>0.995){',
-                'vec3 offset=position-patchCenter;',
-                'if(abs(dot(offset,patchNormal))<=patchSize.z){',
-                'vec2 uv=vec2(dot(offset,patchLong)/patchSize.x,dot(offset,patchCross)/patchSize.y);',
-                'float meters=length((patchCenter-lightPosition)/100.0);',
-                'float strength=fixedPatch?0.72*step(0.995,dot(facing,patchNormal)):max(dot(facing,-lightDirection),0.0)/(1.0+0.022*meters*meters);',
-                'intensity=(1.0-smoothstep(0.18,1.0,length(uv)))*strength;',
-                '}',
-                '}',
-                'if(useLightDepth && intensity>0.0){',
-                'vec3 delta=position-lightPosition;',
-                'float depth=dot(delta,lightDirection);',
-                'if(depth>2.0 && depth<6000.0){',
-                'vec2 uv=vec2(dot(delta,lightRight),dot(delta,lightUp))/depth*0.5+0.5;',
-                'if(all(greaterThanEqual(uv,vec2(0.0))) && all(lessThanEqual(uv,vec2(1.0)))){',
-                'vec2 stored=texture2D(lightDepth,uv).rg;',
-                'float barrier=(stored.x+stored.y/255.0)*6000.0;',
-                'float bias=2.0+0.009*depth;',
-                'intensity*=1.0-smoothstep(bias,bias+5.0,depth-barrier);',
-                '}',
-                '}',
-                '}',
-                'vec3 reflectance=clamp(color.rgb*2.25,0.0,1.0);',
-                'gl_FragColor=vec4(reflectance*vec3(0.68,0.65,0.59)*intensity,0.0);',
-                '}'
-            ].join('\n')));
-            gl.linkProgram(program);
-            if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error('3D描画を準備できませんでした。');
-            const depthProgram = gl.createProgram();
-            gl.attachShader(depthProgram, compile(gl.VERTEX_SHADER, [
-                'precision ' + precision + ' float;',
-                'attribute vec3 p; uniform vec3 source; uniform vec3 axis; uniform vec3 right; uniform vec3 up;',
-                'varying float depth;',
-                'void main(){vec3 v=p-source; depth=dot(v,axis);',
-                'gl_Position=vec4(dot(v,right),dot(v,up),depth*1.000667-4.001334,depth);}'
-            ].join('\n')));
-            gl.attachShader(depthProgram, compile(gl.FRAGMENT_SHADER, [
-                'precision ' + precision + ' float; varying float depth;',
-                'void main(){float value=clamp(depth/6000.0,0.0,1.0)*255.0;',
-                'gl_FragColor=vec4(floor(value)/255.0,fract(value),0.0,1.0);}'
-            ].join('\n')));
-            gl.linkProgram(depthProgram);
-            // Keep the optional light depth map separate from the camera's depth buffer.
-            const resolution = 512;
-            const depthTexture = gl.createTexture(), depthBuffer = gl.createRenderbuffer(), depthFrame = gl.createFramebuffer();
-            gl.bindTexture(gl.TEXTURE_2D, depthTexture);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, resolution, resolution, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-            gl.bindRenderbuffer(gl.RENDERBUFFER, depthBuffer);
-            gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, resolution, resolution);
-            gl.bindFramebuffer(gl.FRAMEBUFFER, depthFrame);
-            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, depthTexture, 0);
-            gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthBuffer);
-            const canMapDepth = gl.getProgramParameter(depthProgram, gl.LINK_STATUS) &&
-                gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-            gl.bindRenderbuffer(gl.RENDERBUFFER, null);
-            gl.bindTexture(gl.TEXTURE_2D, null);
-            renderer = { gl, program, buffer: gl.createBuffer(), shadowBuffer: gl.createBuffer(), glassBuffer: gl.createBuffer(), labelBuffer: gl.createBuffer(),
-                depthMap: canMapDepth ? { program: depthProgram, texture: depthTexture, frame: depthFrame, resolution } : null };
-        }
-        const { gl, program, buffer, shadowBuffer, glassBuffer, labelBuffer, depthMap } = renderer;
-        // Plan coordinates increase down the page; the camera transform also applies to light rays.
-        const cosPitch = Math.cos(pitch), sinPitch = Math.sin(pitch);
-        const toViewVector = ([x, y, z]) => {
-            const forward = x * direction.x + z * direction.z;
-            return [z * direction.x - x * direction.z,
-                y * cosPitch - forward * sinPitch, y * sinPitch + forward * cosPitch];
-        };
-        const toViewPoint = ([x, y, z]) => toViewVector([x - start.x, y - eyeHeight, z - start.z]);
-        const stride = 10;
-        const upload = (data, destination) => {
-            // Keep world coordinates intact when the camera renders the scene again.
-            const transformed = new Float32Array(data);
-            for (let i = 0; i < data.length; i += stride) {
-                const point = toViewPoint(data.slice(i, i + 3));
-                const normal = toViewVector(data.slice(i + 3, i + 6));
-                for (let j = 0; j < 3; j++) {
-                    transformed[i + j] = point[j];
-                    transformed[i + 3 + j] = normal[j];
-                }
-            }
-            gl.bindBuffer(gl.ARRAY_BUFFER, destination);
-            gl.bufferData(gl.ARRAY_BUFFER, transformed, gl.DYNAMIC_DRAW);
-        };
-        const bind = destination => {
-            gl.bindBuffer(gl.ARRAY_BUFFER, destination);
-            for (const [attribute, size, offset] of [['p', 3, 0], ['n', 3, 12], ['c', 4, 24]]) {
-                const location = gl.getAttribLocation(program, attribute);
-                gl.enableVertexAttribArray(location);
-                gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride * 4, offset);
-            }
-        };
-        gl.viewport(0, 0, surface.width, surface.height);
-        gl.enable(gl.DEPTH_TEST);
-        gl.depthFunc(gl.LESS);
-        gl.depthMask(true);
-        gl.disable(gl.BLEND);
-        gl.clearColor(.12, .12, .13, 1);
-        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        gl.useProgram(program);
-        gl.uniform1f(gl.getUniformLocation(program, 'aspect'), surface.width / surface.height);
-        gl.uniform1f(gl.getUniformLocation(program, 'projectionScale'), perspectiveProjectionScale);
-        const pass = gl.getUniformLocation(program, 'lightPass');
-        gl.uniform1i(pass, 0);
-        upload(vertices, buffer);
-        bind(buffer);
-        gl.drawArrays(gl.TRIANGLES, 0, vertices.length / stride);
-        gl.depthMask(false);
-        gl.enable(gl.BLEND);
-        if (shadows.length) {
-            upload(shadows, shadowBuffer);
-            bind(shadowBuffer);
-            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-            gl.drawArrays(gl.TRIANGLES, 0, shadows.length / stride);
-        }
-        if (spots.length) {
-            bind(buffer);
-            gl.depthFunc(gl.EQUAL);
-            gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
-            gl.uniform1i(pass, 1);
-            const lightPosition = gl.getUniformLocation(program, 'lightPosition');
-            const lightDirection = gl.getUniformLocation(program, 'lightDirection');
-            const patchUniforms = Object.fromEntries(['patchCenter', 'patchNormal', 'patchLong', 'patchCross', 'patchSize']
-                .map(name => [name, gl.getUniformLocation(program, name)]));
-            const useLightDepth = gl.getUniformLocation(program, 'useLightDepth');
-            const fixedPatch = gl.getUniformLocation(program, 'fixedPatch');
-            const lightRight = gl.getUniformLocation(program, 'lightRight');
-            const lightUp = gl.getUniformLocation(program, 'lightUp');
-            gl.activeTexture(gl.TEXTURE0);
-            gl.uniform1i(gl.getUniformLocation(program, 'lightDepth'), 0);
-            for (const spot of spots) {
-                const source = toViewPoint(spot.position), axis = toViewVector(spot.direction);
-                const patch = spot.patch;
-                const useDepth = Boolean(depthMap && !patch?.fixed);
-                if (useDepth) {
-                    const horizontal = Math.hypot(axis[0], axis[2]);
-                    const right = horizontal > 1e-5 ? [axis[2] / horizontal, 0, -axis[0] / horizontal] : [1, 0, 0];
-                    const up = cross(axis, right);
-                    gl.bindTexture(gl.TEXTURE_2D, null);
-                    gl.bindFramebuffer(gl.FRAMEBUFFER, depthMap.frame);
-                    gl.viewport(0, 0, depthMap.resolution, depthMap.resolution);
-                    gl.depthFunc(gl.LESS);
-                    gl.depthMask(true);
-                    gl.disable(gl.BLEND);
-                    gl.disable(gl.DITHER);
-                    gl.clearColor(1, 0, 0, 1);
-                    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-                    gl.useProgram(depthMap.program);
-                    for (const [name, value] of [['source', source], ['axis', axis], ['right', right], ['up', up]]) {
-                        gl.uniform3fv(gl.getUniformLocation(depthMap.program, name), value);
-                    }
-                    const vertex = gl.getAttribLocation(depthMap.program, 'p');
-                    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-                    gl.enableVertexAttribArray(vertex);
-                    gl.vertexAttribPointer(vertex, 3, gl.FLOAT, false, stride * 4, 0);
-                    gl.drawArrays(gl.TRIANGLES, 0, vertices.length / stride);
-                    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-                    gl.viewport(0, 0, surface.width, surface.height);
-                    gl.depthFunc(gl.EQUAL);
-                    gl.depthMask(false);
-                    gl.enable(gl.BLEND);
-                    gl.enable(gl.DITHER);
-                    gl.useProgram(program);
-                    bind(buffer);
-                    gl.bindTexture(gl.TEXTURE_2D, depthMap.texture);
-                    gl.uniform3fv(lightRight, right);
-                    gl.uniform3fv(lightUp, up);
-                }
-                gl.uniform1i(useLightDepth, useDepth ? 1 : 0);
-                gl.uniform1i(fixedPatch, patch?.fixed ? 1 : 0);
-                gl.uniform3fv(lightPosition, source);
-                gl.uniform3fv(lightDirection, axis);
-                gl.uniform3fv(patchUniforms.patchSize, patch?.size || [0, 0, 0]);
-                if (patch) {
-                    gl.uniform3fv(patchUniforms.patchCenter, toViewPoint(patch.center));
-                    gl.uniform3fv(patchUniforms.patchNormal, toViewVector(patch.normal));
-                    gl.uniform3fv(patchUniforms.patchLong, toViewVector(patch.long));
-                    gl.uniform3fv(patchUniforms.patchCross, toViewVector(patch.across));
-                }
-                gl.drawArrays(gl.TRIANGLES, 0, vertices.length / stride);
-            }
-        }
-        if (glass.length) {
-            // Blend transparent panes back-to-front after opaque geometry and lights.
-            const triangles = [];
-            for (let i = 0; i < glass.length; i += stride * 3) {
-                const triangle = glass.slice(i, i + stride * 3);
-                const depth = [0, stride, stride * 2].reduce((sum, j) =>
-                    sum + toViewPoint(triangle.slice(j, j + 3))[2], 0);
-                triangles.push({ triangle, depth });
-            }
-            triangles.sort((a, b) => b.depth - a.depth);
-            const panes = triangles.flatMap(entry => entry.triangle);
-            gl.uniform1i(pass, 0);
-            gl.depthFunc(gl.LESS);
-            gl.depthMask(false);
-            gl.enable(gl.BLEND);
-            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-            upload(panes, glassBuffer);
-            bind(glassBuffer);
-            gl.drawArrays(gl.TRIANGLES, 0, panes.length / stride);
-        }
-        const labelBounds = surface.getBoundingClientRect();
-        const displayScale = Math.min(labelBounds.width/surface.width, labelBounds.height/surface.height);
-        if (sculptureLabels.length && Number.isFinite(displayScale) && displayScale > 0) {
-            const labels = [];
-            const right = [-direction.z,0,direction.x];
-            const up = [-direction.x*sinPitch,cosPitch,-direction.z*sinPitch];
-            const forward = [direction.x*cosPitch,sinPitch,direction.z*cosPitch];
-            const ordered = sculptureLabels.slice().sort((a,b) =>
-                toViewPoint([b.x,b.height,b.z])[2] - toViewPoint([a.x,a.height,a.z])[2]);
-            for (const label of ordered) {
-                if (!/^\d{1,6}$/.test(String(label.number ?? ''))) continue;
-                const dx = start.x-label.x, dz = start.z-label.z;
-                const distance = Math.hypot(dx,dz);
-                const offset = Math.min(label.radius+1, distance*.5);
-                const center = [label.x + dx/(distance || 1)*offset, label.height+1,
-                    label.z + dz/(distance || 1)*offset];
-                const depth = toViewPoint(center)[2];
-                if (depth <= 2) continue;
-                // Keep the annotation upright and readable at the displayed CSS size.
-                const worldPerPixel = 2*depth/(perspectiveProjectionScale*surface.height*displayScale);
-                const width = Math.max(36,String(label.number).length*12+12)*worldPerPixel;
-                const height = 32*worldPerPixel;
-                for (let i = 0; i < 3; i++) center[i] += up[i]*height/2;
-                const corner = (x,y) => center.map((value,i) => value + right[i]*x + up[i]*y);
-                const a = corner(-width/2,height/2), b = corner(width/2,height/2),
-                    c = corner(width/2,-height/2), d = corner(-width/2,-height/2);
-                quad(labels,a,b,c,d,[.90,.89,.85]);
-                const front = point => point.map((value,i) => value-forward[i]*.05);
-                numberOnFace(labels,label.number,front(a),front(b),front(d),true);
-            }
-            gl.uniform1i(pass,0);
-            gl.depthFunc(gl.LESS);
-            gl.depthMask(false);
-            gl.disable(gl.BLEND);
-            upload(labels,labelBuffer);
-            bind(labelBuffer);
-            gl.drawArrays(gl.TRIANGLES,0,labels.length/stride);
-        }
-        gl.depthMask(true);
-        gl.disable(gl.BLEND);
-        gl.bindTexture(gl.TEXTURE_2D, null);
+    // 平面図・壁面図の計算は共有し、描画だけをThree.jsへ分離します。
+    function renderPerspective(data) {
+        return import(threeRendererURL).then(module => $('perspectiveDialog').open ? module.createPerspectiveScene($('perspectiveCanvas'), data) : null);
     }
 
     function planObjects(raw) {
@@ -979,7 +741,7 @@
         const straight = parallel && reference && Math.abs(reference.relative) < .25;
         // On a wall, keep the footprint centred and keep a straight-on beam vertical.
         const long = straight || projectedLength < 1e-6 ? [0, 1, 0] : projected.map(value => value / projectedLength);
-        const radius = distance * Math.tan(14.5 * Math.PI / 180);
+        const radius = distance * Math.tan(17.25 * Math.PI / 180);
         return { center, normal, long, across: cross(normal, long),
             size: [radius / Math.max(.38, Math.abs(incidence)), radius, surface.depth + 4] };
     }
@@ -1005,7 +767,7 @@
                     const long = [0, 1, 0];
                     spots.push({ position, direction: normal.map(value => -value),
                         patch: { fixed: true, center: destination, normal, long, across: cross(normal, long),
-                            size: [80, 55, surface.depth + 4] } });
+                            size: [96, 66, surface.depth + 4] } });
                     continue;
                 }
                 if (destination) {
@@ -1043,6 +805,10 @@
             const shadows = [];
             const glass = [];
             const sculptureLabels = [];
+            const imageFaces = [];
+            colors.wall = window.perspectiveWallMaterial();
+            colors.ceiling = [.69,.69,.68];
+            colors.floor = activeVenueId === 'special' ? [.16,.085,.055] : [.18,.12,.10];
             const w = canvas.getWidth() / scale, h = canvas.getHeight() / scale;
             quad(vertices, [0,0,0], [w,0,0], [w,0,h], [0,0,h], colors.floor);
             const ceiling = venueCeilingHeightCm(floorId);
@@ -1093,7 +859,7 @@
                 const height = Number(object.cmHeight);
                 if (!points || !(height > 0)) continue;
                 if (isHangingArtwork(object)) {
-                    const surface = addHangingArtwork(vertices,points,object,ceiling);
+                    const surface = addHangingArtwork(vertices,points,object,ceiling,imageFaces);
                     if (surface) artworkSurfaces.push(surface);
                     continue;
                 }
@@ -1189,6 +955,8 @@
                         artworkSurfaces.push({ object, normal: [-t.z, 0, t.x], depth: offset,
                             point: (x, y) => p((2 * x - 1) * halfW, (1 - 2 * y) * halfH, offset) });
                         const triangles = object.displayType === 'wall' ? triangulateArtworkOutline(object.artworkOutline) : [];
+                        if (object.displayType === 'wall' && triangles.length) addArtworkImage(imageFaces,vertices,object,
+                            (u,v,o) => p((2*u-1)*halfW,(1-2*v)*halfH,offset+o),object.artworkOutline);
                         if (triangles.length) {
                             for (const triangle of triangles) {
                                 const vertices3d = triangle.map(([x, y]) => p((2 * x - 1) * halfW, (2 * y - 1) * halfH, offset));
@@ -1209,6 +977,7 @@
                             }
                             continue;
                         }
+                        wallArtworkShadow(shadows,p,halfW,halfH,offset);
                         quad(vertices, p(-halfW,-halfH,offset), p(halfW,-halfH,offset),
                             p(halfW,halfH,offset), p(-halfW,halfH,offset), colors.artwork);
                         const border = Math.min(4, Math.min(halfW,halfH)*.09);
@@ -1222,12 +991,15 @@
                             quad(vertices, p(...outer[i],1), p(...outer[j],1),
                                 p(...outer[j],offset), p(...outer[i],offset), colors.frame);
                         }
+                        if (object.displayType === 'wall') addArtworkImage(imageFaces,vertices,object,
+                            (u,v,o) => p(-halfW+border+u*(2*halfW-2*border),halfH-border-v*(2*halfH-2*border),offset+o));
                         numberOnFace(vertices, object.artworkNumber, p(...inner[0],offset + .15),
                             p(...inner[1],offset + .15), p(...inner[3],offset + .15));
                     }
                 }));
             }
             await Promise.all(jobs);
+            const artworkImages = await decodeArtworkImages(imageFaces);
             if (floorId !== selectedFloorId || currentViewMode !== 'floor') return;
             const { spots, omitted } = perspectiveSpotlights(objects, artworkSurfaces, scale, ceiling);
             $('perspectiveDialogTitle').textContent = FLOOR_PLANS[floorId].title + ' — パース試作';
@@ -1236,12 +1008,20 @@
                 + (omitted ? ' 照射先や高さを確定できないライト ' + omitted + ' 灯は省略しています。' : '');
             $('perspectiveDialog').showModal();
             openedDialog = true;
-            // Measure the visible canvas before sizing the screen-readable number labels.
-            renderPerspective(vertices, shadows, spots, inCm(from), unit(from, toward), eyeHeight, 0, glass, sculptureLabels);
+            const scene = await renderPerspective({ vertices, shadows, spots, glass, sculptureLabels, artworkImages,
+                colors: { ...colors }, wallColor: perspectiveAppearance.wallColor, venueId: activeVenueId,
+                widthCm: w, depthCm: h, ceilingCm: ceiling,
+                fixedLights: objects.filter(object => object.isLightObject && object.lightKind === 'fixed').map(light => {
+                    const point = light.getCenterPoint();
+                    return { position: [point.x / scale, ceiling, point.y / scale], on: light.lightOn !== false };
+                })
+            });
+            if (!scene || !$('perspectiveDialog').open) return;
+            scene.render(inCm(from), unit(from, toward), eyeHeight);
             window.startPerspectiveNavigation({
                 start: inCm(from), direction: unit(from, toward),
                 bounds: { width: w, depth: h },
-                render: (position, direction, pitch) => renderPerspective(vertices, shadows, spots, position, direction, eyeHeight, pitch, glass, sculptureLabels)
+                render: (position, direction, pitch) => scene.render(position, direction, eyeHeight, pitch)
             });
             say('視点を指定し直すと、別の位置から確認できます。');
         } catch (error) {
