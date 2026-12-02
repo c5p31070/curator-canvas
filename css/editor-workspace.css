@@ -479,6 +479,9 @@ header h1 .brand-subtitle {
 #artworkOutlineDialog::backdrop { background: rgba(10, 13, 15, .76); }
 #newExhibitionHeading,
 #artworkOutlineHeading { font-size: 16px; margin: 0 0 14px; }
+#newSavedExhibitionSelect { width: 100%; margin: 6px 0 10px; min-height: 140px; }
+#newSavedExhibitionSelect option { padding: 6px 8px; }
+#openSavedExhibitionPanel { margin-bottom: 12px; }
 .artwork-outline-controls { margin-bottom: 5px; }
 #artworkOutlinePreview {
     display: block;

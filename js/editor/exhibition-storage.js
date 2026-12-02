@@ -4,6 +4,7 @@
 let selectedExhibitionId = '';
 let cloudExhibitionCache = [];
 let cloudExhibitionRefreshPending = false;
+let cloudExhibitionRefreshPromise = null;
 let cloudExhibitionSaveTimer = null;
 let cloudExhibitionConflict = false;
 let exhibitionWriteBusy = false;
@@ -21,23 +22,32 @@ function canEditSharedVenue() {
     return Boolean(window.CURATOR_USER && window.CURATOR_TEAM && ['owner', 'editor'].includes(window.CURATOR_ROLE));
 }
 
-async function refreshCloudExhibitions() {
-    if (!window.curatorSupabase || !window.CURATOR_TEAM || cloudExhibitionRefreshPending) return;
+function refreshCloudExhibitions() {
+    if (cloudExhibitionRefreshPromise) return cloudExhibitionRefreshPromise;
+    if (!window.curatorSupabase || !window.CURATOR_TEAM) return Promise.resolve(false);
     cloudExhibitionRefreshPending = true;
-    const { data, error } = await window.curatorSupabase
-        .from('exhibitions')
-        .select('id, team_id, title, data, updated_at')
-        .eq('team_id', window.CURATOR_TEAM.id)
-        .order('updated_at', { ascending: false });
-    cloudExhibitionRefreshPending = false;
-    if (error) {
-        const status = document.getElementById('saveStatus');
-        if (status) status.textContent = '共有データを読み込めませんでした。管理者に設定を確認してください。';
-        console.error('共有展覧会の取得に失敗しました:', error);
-        return;
-    }
-    cloudExhibitionCache = data || [];
-    refreshExhibitionList(false);
+    cloudExhibitionRefreshPromise = (async () => {
+        try {
+            const { data, error } = await window.curatorSupabase
+                .from('exhibitions')
+                .select('id, team_id, title, data, updated_at')
+                .eq('team_id', window.CURATOR_TEAM.id)
+                .order('updated_at', { ascending: false });
+            if (error) throw error;
+            cloudExhibitionCache = data || [];
+            refreshExhibitionList(false);
+            return true;
+        } catch (error) {
+            const status = document.getElementById('saveStatus');
+            if (status) status.textContent = '共有データを読み込めませんでした。管理者に設定を確認してください。';
+            console.error('共有展覧会の取得に失敗しました:', error);
+            return false;
+        } finally {
+            cloudExhibitionRefreshPending = false;
+            cloudExhibitionRefreshPromise = null;
+        }
+    })();
+    return cloudExhibitionRefreshPromise;
 }
 
 function queueCloudExhibitionSave(json) {
@@ -120,6 +130,7 @@ function refreshExhibitionList(fetchCloud = true) {
     select.value = selectedExhibitionId;
     if (select.value !== selectedExhibitionId) selectedExhibitionId = '';
     window.refreshExhibitionSaveUi?.();
+    window.refreshExhibitionDialogList?.();
 }
 
 async function saveExhibitionSnapshot() {
@@ -196,11 +207,13 @@ async function persistExhibitionSnapshot() {
         cloudExhibitionConflict = false;
         if (source && saveAs) window.rebaseExhibitionHistoryTitle?.(source.title, title);
         cloudExhibitionCache = [record, ...cloudExhibitionCache.filter(item => item.id !== id)];
-        editorStorage.setItem(STORAGE_KEY, snapshot);
+        // 共有保存が成功していれば、端末側の容量不足で失敗扱いにしない。
+        try { editorStorage.setItem(STORAGE_KEY, snapshot); }
+        catch (error) { console.warn('共有保存後の端末への控えを保存できませんでした:', error); }
         refreshExhibitionList(false);
         const status = document.getElementById('saveStatus');
         if (status) status.innerText = saveAs ? `「${title}」を新しい展覧会としてチームに保存しました` : `「${title}」をチームに保存しました`;
-        return;
+        return record;
     }
     const exhibitions = getSavedExhibitions();
     const id = saveAs ? crypto.randomUUID() : source.id;
@@ -217,6 +230,7 @@ async function persistExhibitionSnapshot() {
         refreshExhibitionList();
         const status = document.getElementById('saveStatus');
         if (status) status.innerText = saveAs ? `「${title}」を新しい展覧会として保存しました` : `「${title}」を保存しました`;
+        return next;
     } catch (e) {
         console.error('展覧会の保存に失敗しました:', e);
         alert('保存できませんでした。ブラウザの保存容量を確認してください。');
@@ -254,6 +268,7 @@ async function loadExhibitionSnapshot(id) {
         const status = document.getElementById('saveStatus');
         if (status) status.innerText = `「${record.title}」を読み込みました`;
         refreshExhibitionList(false);
+        return true;
     } catch (error) {
         console.error('展覧会を読み込めませんでした:', error);
         alert('展覧会のデータを読み込めませんでした。');
