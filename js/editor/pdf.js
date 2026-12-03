@@ -11,6 +11,35 @@ function pdfImageDimensions(widthPx, heightPx, maxWidthMm = 165, maxHeightMm = 2
     return { imageWidthMm: widthPx * mmPerPixel, imageHeightMm: heightPx * mmPerPixel };
 }
 
+function pdfFloorPageLayout(orientation) {
+    const landscape = orientation === 'landscape';
+    return { widthMm:landscape ? 297 : 210,heightMm:landscape ? 210 : 297,
+        imageWidthMm:landscape ? 267 : 180,imageHeightMm:landscape ? 164 : 251 };
+}
+
+function pdfInkBounds(pixels, width, height) {
+    let left=width,top=height,right=-1,bottom=-1;
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++) {
+        const i=(y*width+x)*4;
+        if(pixels[i+3]>16 && (pixels[i]<246 || pixels[i+1]<246 || pixels[i+2]<246)) {
+            left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);
+        }
+    }
+    if(right<left)return {left:0,top:0,width,height};
+    left=Math.max(0,left-8);top=Math.max(0,top-8);
+    return {left,top,width:Math.min(width,right+9)-left,height:Math.min(height,bottom+9)-top};
+}
+
+function capturePdfFloor(scale) {
+    const snapshot=canvas.toCanvasElement(1);
+    const pixels=snapshot.getContext('2d').getImageData(0,0,snapshot.width,snapshot.height).data;
+    const crop=pdfInkBounds(pixels,snapshot.width,snapshot.height);
+    const image=document.createElement('canvas');image.width=crop.width;image.height=crop.height;
+    image.getContext('2d').drawImage(snapshot,crop.left,crop.top,crop.width,crop.height,0,0,crop.width,crop.height);
+    return {imgUrl:image.toDataURL('image/png'),sourceWidthPx:crop.width,sourceHeightPx:crop.height,
+        scale:scale*snapshot.width/canvas.getWidth()};
+}
+
 function pdfWallCaptureBounds() {
     const objects = canvas.getObjects().filter(object => object.visible !== false && !object.excludeFromExport);
     const bounds = objects.map(object => object.getBoundingRect(true, true));
@@ -168,10 +197,7 @@ async function renderCombinedPdf(printWindow) {
         floorCaptureList.push({
             floorId: id,
             title: floor.title,
-            imgUrl: canvas.toDataURL({ format: 'png', quality: 1.0, enableRetinaScaling: false }),
-            sourceWidthPx: canvas.getWidth(),
-            sourceHeightPx: canvas.getHeight(),
-            scale: drawingScale
+            ...capturePdfFloor(drawingScale)
         });
         floorObjects.push(...canvas.getObjects().map(obj => ({ obj, floorTitle: floor.title })));
     }
@@ -461,8 +487,22 @@ async function renderCombinedPdf(printWindow) {
                 </div>
             </figure>`;
     };
+    const floorOrientation = document.getElementById('pdfFloorOrientation')?.value === 'portrait' ? 'portrait' : 'landscape';
+    // 両レイアウトの印刷寸法と縮尺を別々に計算し、出力画面でも撮り直さず切り替える。
+    const floorPages = ['landscape','portrait'].map(orientation => {
+        const layout=pdfFloorPageLayout(orientation);
+        return floorCaptureList.map(floor=>`
+            <section class="page floor-page floor-layout-${orientation}" aria-label="${escape(floor.title)}の平面図">
+                <div class="header">
+                    <h1 class="title">${escape(currentTitle)} — ${escape(floor.title)}</h1>
+                    <div class="date">発行日: ${escape(today)}</div>
+                </div>
+                ${drawing(floor,'平面配置図',layout.imageWidthMm,layout.imageHeightMm)}
+            </section>`).join('');
+    }).join('');
     const drawings = floorCaptureList.map(floor => {
         const walls = wallCaptureList.filter(wall => wall.floorId === floor.floorId);
+        if(!walls.length)return '';
         const rows = [];
         for (let i = 0; i < walls.length; i += 2) {
             rows.push(`<div class="drawing-row">${walls.slice(i, i + 2).map(wall => drawing(wall,
@@ -471,7 +511,6 @@ async function renderCombinedPdf(printWindow) {
         }
         return `
             <h2 class="section-title">${escape(floor.title)}</h2>
-            ${drawing(floor, '平面配置図', 165, 76)}
             ${rows.join('')}`;
     }).join('');
 
@@ -510,15 +549,16 @@ async function renderCombinedPdf(printWindow) {
     }).join('');
     const pagesHtml = `
         <main>
-        <section class="page" aria-label="配置図">
+        ${floorPages}
+        ${memoText.trim() || drawings ? `<section class="page portrait-page" aria-label="壁面図・指示事項">
             <div class="header">
                 <h1 class="title">${escape(currentTitle)}</h1>
                 <div class="date">発行日: ${escape(today)}</div>
             </div>
             ${memoText.trim() ? `<h2 class="section-title">特記事項・注意事項</h2><div class="memo-box">${escape(memoText)}</div>` : ''}
             ${drawings}
-        </section>
-        ${artworkRows.length || pinList.length || wallExhibitionNotes ? `<section class="page reference-page" aria-label="照合用一覧">
+        </section>` : ''}
+        ${artworkRows.length || pinList.length || wallExhibitionNotes ? `<section class="page portrait-page reference-page" aria-label="照合用一覧">
             <div class="header">
                 <h2 class="title">${escape(currentTitle)} — 照合用一覧</h2>
             </div>
@@ -593,6 +633,12 @@ async function renderCombinedPdf(printWindow) {
                     size: A4 portrait;
                     margin: 8mm;
                 }
+                @page portrait { size: A4 portrait; margin: 8mm; }
+                @page floorLandscape { size: A4 landscape; margin: 8mm; }
+                body[data-floor-orientation="landscape"] .floor-layout-portrait,
+                body[data-floor-orientation="portrait"] .floor-layout-landscape { display: none !important; }
+                .portrait-page, .floor-layout-portrait { page: portrait; }
+                .floor-layout-landscape { page: floorLandscape; }
 
 
                 body {
@@ -629,6 +675,20 @@ async function renderCombinedPdf(printWindow) {
                     border-bottom: 1px solid #555;
                     break-inside: avoid;
                     break-after: avoid;
+                }
+                .floor-page { display: flex; flex-direction: column; }
+                .floor-page .title { font-size: 14px; }
+                .floor-page .drawing-card { flex: 1; display: flex; flex-direction: column; justify-content: center; margin: 0; }
+                @media screen {
+                    .floor-layout-landscape { width: 297mm; min-height: 210mm; }
+                    .floor-layout-portrait { min-height: 297mm; }
+                    .export-layout { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+                    .export-layout select { background: #303940; color: #dce2e6; border: 1px solid #525d65; border-radius: 0; padding: 4px; font: inherit; }
+                    .export-toolbar { flex-wrap: wrap; }
+                    @media (max-width: 640px) {
+                        .export-toolbar { padding: 6px 8px; gap: 6px; }
+                        .export-toolbar-spacer { height: 100px; }
+                    }
                 }
                 .title { font-size: 17px; margin: 0; }
                 .date { color: #555; flex: 0 0 auto; }
@@ -689,7 +749,9 @@ async function renderCombinedPdf(printWindow) {
                 @media print {
                     body { background: none; }
                     .page { width: 100%; padding: 0; margin: 0; }
-                    .reference-page { page-break-before: always; break-before: page; }
+                    .page + .page { break-before: page; }
+                    .floor-layout-landscape { height: 194mm; }
+                    .floor-layout-portrait { height: 281mm; }
                     .no-print { display: none !important; }
                 }
 
@@ -698,12 +760,18 @@ async function renderCombinedPdf(printWindow) {
         </head>
 
 
-        <body>
+        <body data-floor-orientation="${floorOrientation}">
 
 
             <header class="export-toolbar no-print" aria-label="PDF出力の操作">
                 <span class="export-brand">Curator-Canvas</span>
                 <span class="export-toolbar-title">PDF出力</span>
+                <label class="export-layout">平面図
+                    <select id="printFloorOrientation" aria-label="平面図のページ方向">
+                        <option value="landscape" ${floorOrientation === 'landscape' ? 'selected' : ''}>横向き・大きく印刷</option>
+                        <option value="portrait" ${floorOrientation === 'portrait' ? 'selected' : ''}>縦向き・画面で閲覧</option>
+                    </select>
+                </label>
                 <div class="export-actions">
                     <button type="button" class="export-action" onclick="window.print()">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11h1"/></svg>
@@ -719,6 +787,9 @@ async function renderCombinedPdf(printWindow) {
 
 
             <script>
+                document.getElementById('printFloorOrientation').addEventListener('change', function() {
+                    document.body.dataset.floorOrientation = this.value === 'portrait' ? 'portrait' : 'landscape';
+                });
 
                 window.onload = function() {
 

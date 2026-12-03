@@ -892,6 +892,13 @@
                     <h2>PDF出力</h2>
                     <p class="pdf-export-description">平面図と登録済みの全壁面図をまとめた指示書を作成します。</p>
                     <div class="form-group">
+                        <label for="pdfFloorOrientation">平面図のページ</label>
+                        <select id="pdfFloorOrientation" class="form-control">
+                            <option value="landscape">横向き・大きく印刷</option>
+                            <option value="portrait">縦向き・画面で閲覧</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
                         <label for="pdfMemo">指示書用の特記事項・メモ</label>
                         <textarea id="pdfMemo" class="form-control" rows="5"></textarea>
                     </div>
