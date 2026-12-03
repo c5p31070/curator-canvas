@@ -93,7 +93,7 @@ function applyFixedPatches(material, patches, shadowSources) {
             lighting += `{vec3 delta=galleryPosition-galleryCenter${i};
                 if(abs(dot(normalize(galleryNormal),galleryNormal${i}))>.995 && abs(dot(delta,galleryNormal${i}))<=gallerySize${i}.z){
                     vec2 ellipse=vec2(dot(delta,galleryLong${i})/gallerySize${i}.x,dot(delta,galleryAcross${i})/gallerySize${i}.y);
-                    totalEmissiveRadiance+=diffuseColor.rgb*vec3(.68,.63,.54)*(1.0-smoothstep(.18,1.0,length(ellipse)));
+                    totalEmissiveRadiance+=diffuseColor.rgb*vec3(.55,.52,.47)*(1.0-smoothstep(0.0,1.4,length(ellipse)));
                 }}\n`;
         });
         shader.fragmentShader = uniforms + shader.fragmentShader;
@@ -229,7 +229,9 @@ export function buildPerspectiveScene(data) {
         housing.position.copy(position).addScaledVector(direction, .07);
         housing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
         if (spot.patch?.fixed) continue;
-        const light = new THREE.SpotLight('#fff0da', 85, 35, 17.25 * Math.PI / 180, .65, 2);
+        // 作品指定は作品寸法に合わせ、それ以外も広めの光を柔らかく減衰させる。
+        const coneAngle = Number.isFinite(spot.coneAngle) ? spot.coneAngle : 26 * Math.PI / 180;
+        const light = new THREE.SpotLight('#fff0da', 70, 35, coneAngle, .9, 2);
         light.position.copy(position);
         light.target.position.copy(position).add(direction);
         light.castShadow = shadowLights.length < 8;

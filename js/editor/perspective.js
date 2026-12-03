@@ -709,7 +709,32 @@
         return best?.surface;
     }
 
-    function wallLightPatch(light, surface, center, direction, distance) {
+    function artworkLightSpread(surface, destination, position) {
+        const center = surface.point(.5, .5);
+        const axis = subtract(destination, position);
+        const distance = Math.hypot(...axis);
+        if (!(distance > 0)) return null;
+        const direction = axis.map(value => value / distance);
+        const long = [0, 1, 0], across = cross(surface.normal, long);
+        let angle = 0, vertical = 0, horizontal = 0;
+        for (const [x,y] of [[0,0],[1,0],[1,1],[0,1]]) {
+            const corner = surface.point(x,y);
+            // 作品中心から外側へ30%広げた四隅を照射範囲に含める。
+            const expanded = corner.map((value,i)=>center[i]+(value-center[i])*1.3);
+            const ray = subtract(expanded, position), length = Math.hypot(...ray);
+            if (length > 0) angle = Math.max(angle, Math.acos(Math.max(-1,Math.min(1,dot(direction,ray)/length))));
+            const offset = subtract(corner,destination);
+            vertical = Math.max(vertical,Math.abs(dot(offset,long)));
+            horizontal = Math.max(horizontal,Math.abs(dot(offset,across)));
+        }
+        return {
+            // 広い減衰域でも作品の外周が照らされるよう、少し余裕を持たせる。
+            coneAngle: Math.min(75*Math.PI/180,Math.max(18*Math.PI/180,angle*1.2)),
+            ellipseSize: [Math.max(120,vertical*1.6),Math.max(90,horizontal*1.6),surface.depth+4]
+        };
+    }
+
+    function wallLightPatch(light, surface, center, direction, distance, coneAngle) {
         const normal = surface.normal;
         const incidence = dot(direction, normal);
         const projected = direction.map((value, i) => value - incidence * normal[i]);
@@ -726,7 +751,7 @@
         const straight = parallel && reference && Math.abs(reference.relative) < .25;
         // On a wall, keep the footprint centred and keep a straight-on beam vertical.
         const long = straight || projectedLength < 1e-6 ? [0, 1, 0] : projected.map(value => value / projectedLength);
-        const radius = distance * Math.tan(17.25 * Math.PI / 180);
+        const radius = distance * Math.tan(coneAngle);
         return { center, normal, long, across: cross(normal, long),
             size: [radius / Math.max(.38, Math.abs(incidence)), radius, surface.depth + 4] };
     }
@@ -746,13 +771,14 @@
                 const y = pointMode ? lightTargetPercent(light.lightTargetYPercent) / 100 : .5;
                 const surface = renderedArtworkTarget(target, artworkSurfaces, scale);
                 const destination = surface?.point(x, y);
+                const spread = destination && surface.normal ? artworkLightSpread(surface,destination,position) : null;
                 if (pointMode) {
-                    if (!destination || !surface.normal) { omitted++; continue; }
+                    if (!destination || !surface.normal || !spread) { omitted++; continue; }
                     const normal = surface.normal;
                     const long = [0, 1, 0];
                     spots.push({ position, direction: normal.map(value => -value),
                         patch: { fixed: true, center: destination, normal, long, across: cross(normal, long),
-                            size: [96, 66, surface.depth + 4] } });
+                            size: spread.ellipseSize } });
                     continue;
                 }
                 if (destination) {
@@ -760,8 +786,9 @@
                     const distance = Math.hypot(...ray);
                     if (!(distance > 0)) { omitted++; continue; }
                     const direction = ray.map(value => value / distance);
-                    const patch = surface.depth > 0 ? wallLightPatch(light, surface, destination, direction, distance) : null;
-                    spots.push({ position, direction, patch });
+                    const coneAngle = spread?.coneAngle ?? 26*Math.PI/180;
+                    const patch = surface.depth > 0 ? wallLightPatch(light, surface, destination, direction, distance, coneAngle) : null;
+                    spots.push({ position, direction, patch, coneAngle });
                     continue;
                 }
             }
