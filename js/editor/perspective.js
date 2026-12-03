@@ -639,8 +639,8 @@
             meshFace(vertices, [center, pointAt(a,baseHeight), pointAt(b,baseHeight)], colors.plinth);
         }
         if (assembly.columnHeightCm > 0) {
-            const columnWidth = Math.min(width*.6, Math.max(width*.2,assembly.workWidthCm*1.1))/width;
-            const columnDepth = Math.min(depth*.6, Math.max(depth*.2,assembly.workDepthCm*1.1))/depth;
+            const columnWidth = assembly.workWidthCm * 1.1 / width;
+            const columnDepth = assembly.workDepthCm * 1.1 / depth;
             const corners = [[-1,-1],[1,-1],[1,1],[-1,1]];
             const bottom = corners.map(([u,v]) => basePoint(.5+u*columnWidth/2,.5+v*columnDepth/2,baseHeight/height));
             const top = corners.map(([u,v]) => basePoint(.5+u*columnWidth/2,.5+v*columnDepth/2,(baseHeight+assembly.columnHeightCm)/height));
@@ -715,22 +715,22 @@
         const distance = Math.hypot(...axis);
         if (!(distance > 0)) return null;
         const direction = axis.map(value => value / distance);
-        const long = [0, 1, 0], across = cross(surface.normal, long);
-        let angle = 0, vertical = 0, horizontal = 0;
+        let angle = 0;
         for (const [x,y] of [[0,0],[1,0],[1,1],[0,1]]) {
             const corner = surface.point(x,y);
             // 作品中心から外側へ30%広げた四隅を照射範囲に含める。
             const expanded = corner.map((value,i)=>center[i]+(value-center[i])*1.3);
             const ray = subtract(expanded, position), length = Math.hypot(...ray);
             if (length > 0) angle = Math.max(angle, Math.acos(Math.max(-1,Math.min(1,dot(direction,ray)/length))));
-            const offset = subtract(corner,destination);
-            vertical = Math.max(vertical,Math.abs(dot(offset,long)));
-            horizontal = Math.max(horizontal,Math.abs(dot(offset,across)));
         }
+        const coneAngle = Math.min(75*Math.PI/180,Math.max(18*Math.PI/180,angle*1.2));
+        const radius = distance * Math.tan(coneAngle);
+        // 楕円のぼかしは半径の1.4倍まで届く。通常照射の約90%に外周をそろえる。
+        const pointRadius = radius * .9 / 1.4;
         return {
             // 広い減衰域でも作品の外周が照らされるよう、少し余裕を持たせる。
-            coneAngle: Math.min(75*Math.PI/180,Math.max(18*Math.PI/180,angle*1.2)),
-            ellipseSize: [Math.max(120,vertical*1.6),Math.max(90,horizontal*1.6),surface.depth+4]
+            coneAngle,
+            ellipseSize: [pointRadius/Math.max(.38,Math.abs(dot(direction,surface.normal))),pointRadius,surface.depth+4]
         };
     }
 
@@ -771,7 +771,8 @@
                 const y = pointMode ? lightTargetPercent(light.lightTargetYPercent) / 100 : .5;
                 const surface = renderedArtworkTarget(target, artworkSurfaces, scale);
                 const destination = surface?.point(x, y);
-                const spread = destination && surface.normal ? artworkLightSpread(surface,destination,position) : null;
+                const spread = destination && surface.normal
+                    ? artworkLightSpread(surface,pointMode ? surface.point(.5,.5) : destination,position) : null;
                 if (pointMode) {
                     if (!destination || !surface.normal || !spread) { omitted++; continue; }
                     const normal = surface.normal;

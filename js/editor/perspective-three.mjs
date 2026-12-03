@@ -93,7 +93,7 @@ function applyFixedPatches(material, patches, shadowSources) {
             lighting += `{vec3 delta=galleryPosition-galleryCenter${i};
                 if(abs(dot(normalize(galleryNormal),galleryNormal${i}))>.995 && abs(dot(delta,galleryNormal${i}))<=gallerySize${i}.z){
                     vec2 ellipse=vec2(dot(delta,galleryLong${i})/gallerySize${i}.x,dot(delta,galleryAcross${i})/gallerySize${i}.y);
-                    totalEmissiveRadiance+=diffuseColor.rgb*vec3(.55,.52,.47)*(1.0-smoothstep(0.0,1.4,length(ellipse)));
+                    totalEmissiveRadiance+=diffuseColor.rgb*vec3(.63,.60,.54)*(1.0-smoothstep(0.0,1.4,length(ellipse)));
                 }}\n`;
         });
         shader.fragmentShader = uniforms + shader.fragmentShader;
@@ -231,7 +231,7 @@ export function buildPerspectiveScene(data) {
         if (spot.patch?.fixed) continue;
         // 作品指定は作品寸法に合わせ、それ以外も広めの光を柔らかく減衰させる。
         const coneAngle = Number.isFinite(spot.coneAngle) ? spot.coneAngle : 26 * Math.PI / 180;
-        const light = new THREE.SpotLight('#fff0da', 70, 35, coneAngle, .9, 2);
+        const light = new THREE.SpotLight('#fff0da', 80, 35, coneAngle, .9, 2);
         light.position.copy(position);
         light.target.position.copy(position).add(direction);
         light.castShadow = shadowLights.length < 8;
@@ -247,11 +247,11 @@ export function buildPerspectiveScene(data) {
     for (const fixture of data.fixedLights || []) {
         const position = vector(fixture.position);
         const material = remember(new THREE.MeshStandardMaterial({ color: '#eee9df', roughness: .6,
-            emissive: fixture.on ? '#fff0c9' : '#000000', emissiveIntensity: fixture.on ? .7 : 0 }));
+            emissive: fixture.on ? '#fff0c9' : '#000000', emissiveIntensity: fixture.on ? .8 : 0 }));
         const mesh = addMesh(new THREE.BoxGeometry(.12, .025, .12), material, false);
         mesh.position.copy(position).add(new THREE.Vector3(0, -.025, 0));
         if (fixture.on) {
-            const light = new THREE.PointLight('#fff1dc', 10, 10, 2);
+            const light = new THREE.PointLight('#fff1dc', 11.5, 10, 2);
             light.position.copy(position).add(new THREE.Vector3(0, -.08, 0));
             scene.add(light);
         }
