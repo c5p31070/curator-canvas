@@ -11,7 +11,8 @@ function sculptureBaseShapeLabel(value) {
 
 function normalizeSculpturePedestal(value) {
     const keys = ['baseHeightCm', 'columnHeightCm', 'workWidthCm', 'workDepthCm', 'workHeightCm'];
-    if (!value || !keys.every(key => Number.isFinite(Number(value[key])) && Number(value[key]) > 0)) return null;
+    if (!value || !keys.every(key => Number.isFinite(Number(value[key])) &&
+        (key === 'columnHeightCm' ? Number(value[key]) >= 0 : Number(value[key]) > 0))) return null;
     return Object.fromEntries(keys.map(key => [key, Number(value[key])]));
 }
 
@@ -21,7 +22,7 @@ function sculpturePedestalTotalHeight(value) {
 
 function sculpturePedestalDescription(value) {
     const data = normalizeSculpturePedestal(value);
-    return data ? `下部台座高 ${cmToMm(data.baseHeightCm)} / 台座立方体高 ${cmToMm(data.columnHeightCm)} / 作品 ${cmToMm(data.workWidthCm)}×${cmToMm(data.workDepthCm)}×${cmToMm(data.workHeightCm)} mm` : '';
+    return data ? `下部台座高 ${cmToMm(data.baseHeightCm)}${data.columnHeightCm > 0 ? ` / 台座立方体高 ${cmToMm(data.columnHeightCm)}` : ''} / 作品 ${cmToMm(data.workWidthCm)}×${cmToMm(data.workDepthCm)}×${cmToMm(data.workHeightCm)} mm` : '';
 }
 
 function configureSculptureBase(artwork) {

@@ -1,6 +1,6 @@
 // 彫刻の下部台座・立方体台座・作品寸法の入力と、全高の自動計算を共通化します。
 // Creation and editing use the same component dimensions and total-height calculation.
-function initializeSculpturePedestalControls(prefix, { widthInput, depthInput, heightInput, centerHeightInput, onChange }) {
+function initializeSculpturePedestalControls(prefix, { widthInput, depthInput, heightInput, centerHeightInput, onChange, isSculpture }) {
     const element = suffix => document.getElementById(prefix + suffix);
     const enabled = element('OnPedestal');
     const inputs = {
@@ -8,57 +8,64 @@ function initializeSculpturePedestalControls(prefix, { widthInput, depthInput, h
         workDepthCm: element('WorkDepth'), workHeightCm: element('WorkHeight')
     };
     let previousHeight = null;
-    let wasEnabled = false;
-    const read = () => enabled.checked ? {
+    let active = false, baseHeightValue = null;
+    const read = () => isSculpture() ? {
         baseHeightCm: mmToCm(heightInput.value),
-        ...Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, mmToCm(input.value)]))
+        ...Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key,
+            key === 'columnHeightCm' && !enabled.checked ? 0 :
+                key === 'columnHeightCm' && !(Number(input.value) > 0) ? NaN : mmToCm(input.value)]))
     } : null;
     const refresh = () => {
-        element('PedestalFields').hidden = !enabled.checked;
+        if (isSculpture() && !active) {
+            const total = Number(heightInput.value) || 1000;
+            if (!inputs.workHeightCm.value) {
+                heightInput.value = Number((total * .16).toFixed(3));
+                inputs.workHeightCm.value = Number((total * .84).toFixed(3));
+                inputs.workWidthCm.value = Number((Number(widthInput.value) * .92).toFixed(3));
+                inputs.workDepthCm.value = Number((Number(depthInput.value) * .56).toFixed(3));
+            } else if (baseHeightValue !== null) heightInput.value = baseHeightValue;
+            active = true;
+        }
+        element('PedestalFields').hidden = false;
+        inputs.columnHeightCm.closest('.form-group').hidden = !enabled.checked;
         const data = normalizeSculpturePedestal(read());
         element('TotalHeight').textContent = data ? `全高 ${cmToMm(sculpturePedestalTotalHeight(data))} mm` : '';
-        const total = data ? sculpturePedestalTotalHeight(data) : enabled.checked ? null : mmToCm(heightInput.value);
+        const total = data ? sculpturePedestalTotalHeight(data) : null;
         if (total !== null && Number.isFinite(total) && total > 0) {
             const centerText = centerHeightInput?.value.trim() || '';
-            if ((enabled.checked || wasEnabled) && previousHeight !== null && centerText &&
+            if (previousHeight !== null && centerText &&
                 Math.abs(mmToCm(centerText) - previousHeight/2) < .001) centerHeightInput.value = cmToMm(total/2);
             previousHeight = total;
         }
-        wasEnabled = enabled.checked;
+        if (active) baseHeightValue = heightInput.value;
     };
     const deactivate = () => {
-        const data = normalizeSculpturePedestal(read());
+        if (!active) return;
+        const data = normalizeSculpturePedestal({baseHeightCm:mmToCm(heightInput.value),
+            ...Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,
+                key === 'columnHeightCm' && !enabled.checked ? 0 : mmToCm(input.value)]))});
+        baseHeightValue = heightInput.value;
         if (data) heightInput.value = cmToMm(sculpturePedestalTotalHeight(data));
-        enabled.checked = false;
-        refresh();
+        active = false;
     };
     enabled.addEventListener('change', () => {
-        if (enabled.checked) {
-            const total = Number(heightInput.value) || 1000;
-            inputs.columnHeightCm.value ||= Math.max(1, Math.round(total * .44));
-            inputs.workHeightCm.value ||= Math.max(1, Math.round(total * .4));
-            inputs.workWidthCm.value ||= Math.max(1, Math.round(Number(widthInput.value) * .45));
-            inputs.workDepthCm.value ||= Math.max(1, Math.round(Number(depthInput.value) * .45));
-            const remainder = total - Number(inputs.columnHeightCm.value) - Number(inputs.workHeightCm.value);
-            heightInput.value = remainder > 0 ? remainder : Math.max(1, Math.round(total * .16));
-        } else {
-            const data = normalizeSculpturePedestal({
-                baseHeightCm: mmToCm(heightInput.value),
-                ...Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, mmToCm(input.value)]))
-            });
-            if (data) heightInput.value = cmToMm(sculpturePedestalTotalHeight(data));
-        }
+        if (enabled.checked && !(Number(inputs.columnHeightCm.value) > 0)) inputs.columnHeightCm.value = 500;
         refresh();
         onChange();
     });
     Object.values(inputs).forEach(input => input.addEventListener('input', () => { refresh(); onChange(); }));
     const load = artwork => {
         previousHeight = null;
-        wasEnabled = false;
-        const data = normalizeSculpturePedestal(artwork.sculpturePedestal);
-        enabled.checked = Boolean(data && artwork.displayType === 'sculpture');
+        active = artwork.displayType === 'sculpture';
+        // 旧データは全高と平面寸法を維持し、従来の比率を初期値として分離する。
+        const data = normalizeSculpturePedestal(artwork.sculpturePedestal) || (active ? {
+            baseHeightCm: artwork.cmHeight * .16, columnHeightCm:0,
+            workHeightCm:artwork.cmHeight * .84,workWidthCm:artwork.cmWidth * .92,workDepthCm:artwork.cmDepth * .56
+        } : null);
+        enabled.checked = Boolean(data && data.columnHeightCm > 0);
         for (const [key, input] of Object.entries(inputs)) input.value = data ? cmToMm(data[key]) : '';
-        heightInput.value = cmToMm(enabled.checked ? data.baseHeightCm : artwork.cmHeight);
+        heightInput.value = cmToMm(data ? data.baseHeightCm : artwork.cmHeight);
+        baseHeightValue = data ? heightInput.value : null;
         refresh();
     };
     refresh();

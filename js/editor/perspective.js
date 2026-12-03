@@ -618,20 +618,17 @@
     }
 
     function addSculpture(vertices, points, height, number, shape = 'rectangle', pedestal = null) {
-        const assembly = normalizeSculpturePedestal(pedestal);
-        const baseHeight = assembly?.baseHeightCm ?? height * .16;
         const width = Math.hypot(points[1].x-points[0].x, points[1].z-points[0].z);
         const depth = Math.hypot(points[3].x-points[0].x, points[3].z-points[0].z);
+        const assembly = normalizeSculpturePedestal(pedestal) || {
+            baseHeightCm:height*.16,columnHeightCm:0,workWidthCm:width*.92,workDepthCm:depth*.56,workHeightCm:height*.84
+        };
+        const baseHeight = assembly.baseHeightCm;
         const basePoint = (u, v, y) => [
             points[0].x + (points[1].x - points[0].x) * u + (points[3].x - points[0].x) * v,
             y * height,
             points[0].z + (points[1].z - points[0].z) * u + (points[3].z - points[0].z) * v
         ];
-        const p = assembly ? (u,v,y) => basePoint(
-            .5 + (u-.5)*assembly.workWidthCm/(.92*width),
-            .5 + (v-.51)*assembly.workDepthCm/(.56*depth),
-            (baseHeight + assembly.columnHeightCm + (y-.16)/.84*assembly.workHeightCm)/height
-        ) : basePoint;
         const basePoints = sculptureBasePoints(points, shape);
         const center = basePoint(.5,.5,baseHeight/height);
         for (let i = 0; i < basePoints.length; i++) {
@@ -641,7 +638,7 @@
                 colors.plinth.map(value => value * shade));
             meshFace(vertices, [center, pointAt(a,baseHeight), pointAt(b,baseHeight)], colors.plinth);
         }
-        if (assembly) {
+        if (assembly.columnHeightCm > 0) {
             const columnWidth = Math.min(width*.6, Math.max(width*.2,assembly.workWidthCm*1.1))/width;
             const columnDepth = Math.min(depth*.6, Math.max(depth*.2,assembly.workDepthCm*1.1))/depth;
             const corners = [[-1,-1],[1,-1],[1,1],[-1,1]];
@@ -653,34 +650,22 @@
             }
             quad(vertices,...top,[.62,.63,.60]);
         }
-        // The plinth and stylized bust share the artwork's overall dimensions.
-        const rings = [
-            [.16,.24,.22], [.32,.34,.27], [.48,.46,.25], [.59,.16,.14], [.64,.11,.12],
-            [.68,.18,.18], [.80,.23,.23], [.91,.19,.20], [1,0,0]
-        ];
-        const ringPoint = ([y, width, depth], angle) => p(.5 + width * Math.cos(angle), .5 + depth * Math.sin(angle), y);
-        const sides = 16;
-        for (let row = 0; row < rings.length - 1; row++) {
-            for (let side = 0; side < sides; side++) {
-                const angle = side * Math.PI * 2 / sides;
-                const nextAngle = (side + 1) * Math.PI * 2 / sides;
-                const shade = .78 + .22 * Math.max(0, Math.cos(angle - Math.PI / 3));
-                const color = [.64,.62,.57].map(value => value * shade);
-                const a = ringPoint(rings[row], angle), b = ringPoint(rings[row], nextAngle);
-                const c = ringPoint(rings[row+1], nextAngle), d = ringPoint(rings[row+1], angle);
-                if (row === rings.length - 2) meshFace(vertices, [a,b,c], color);
-                else quad(vertices, a,b,c,d, color);
-            }
+        // 作品本体は入力された幅・奥行き・高さの直方体として描く。
+        const workPoint = (u,v,y) => basePoint(.5+u*assembly.workWidthCm/(2*width),
+            .5+v*assembly.workDepthCm/(2*depth),y/height);
+        const signs = [[-1,-1],[1,-1],[1,1],[-1,1]];
+        const workBottom = baseHeight + assembly.columnHeightCm;
+        const lower = signs.map(([u,v])=>workPoint(u,v,workBottom));
+        const upper = signs.map(([u,v])=>workPoint(u,v,workBottom+assembly.workHeightCm));
+        for (let i=0;i<4;i++) {
+            const j=(i+1)%4;
+            quad(vertices,lower[i],lower[j],upper[j],upper[i],i%2 ? [.56,.54,.50] : [.64,.62,.57]);
         }
-        const noseTop = p(.5,.70,.84), noseTip = p(.5,.79,.78);
-        const noseLeft = p(.465,.715,.75), noseRight = p(.535,.715,.75);
-        meshFace(vertices, [noseTop,noseLeft,noseTip], [.55,.53,.49]);
-        meshFace(vertices, [noseTop,noseTip,noseRight], [.62,.60,.55]);
-        meshFace(vertices, [noseLeft,noseRight,noseTip], [.49,.47,.43]);
+        quad(vertices,...upper,[.70,.68,.63]);
+        quad(vertices,...lower.slice().reverse(),[.49,.47,.43]);
         return { number, x: (points[0].x + points[2].x) / 2,
             z: (points[0].z + points[2].z) / 2, height: baseHeight,
-            radius: assembly ? Math.hypot(Math.max(width,assembly.workWidthCm),Math.max(depth,assembly.workDepthCm))/2
-                : Math.hypot(points[2].x-points[0].x, points[2].z-points[0].z)/2 };
+            radius: Math.hypot(Math.max(width,assembly.workWidthCm),Math.max(depth,assembly.workDepthCm))/2 };
     }
 
     // 平面図・壁面図の計算は共有し、描画だけをThree.jsへ分離します。

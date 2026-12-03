@@ -12,7 +12,8 @@ function initializeCreationSettingsUi() {
     const pedestalControls = initializeSculpturePedestalControls('sculpture', {
         widthInput: document.getElementById('artworkWidth'), depthInput,
         heightInput: document.getElementById('artworkHeight'),
-        centerHeightInput: document.getElementById('artworkCenterHeight'), onChange: () => updateDepthTooltip()
+        centerHeightInput: document.getElementById('artworkCenterHeight'), onChange: () => updateDepthTooltip(),
+        isSculpture: () => displayTypeSelect.value === 'sculpture'
     });
     window.sculpturePedestalCreation = pedestalControls;
 
@@ -28,7 +29,7 @@ function initializeCreationSettingsUi() {
         document.getElementById('sculptureBaseFields').hidden = !sculpture;
         document.getElementById('artworkWidthLabel').textContent = sculpture ? (circle ? '台座の直径' : '台座の幅') : '幅';
         document.getElementById('artworkHeightLabel').textContent = sculpture
-            ? (pedestalControls.enabled.checked ? '下部台座の高さ' : '全高（台座込み）') : '高さ';
+            ? '下部台座の高さ' : '高さ';
         document.getElementById('depthGroup').hidden = circle;
         if (circle) depthInput.value = document.getElementById('artworkWidth').value;
         if (depthLabel) depthLabel.textContent = sculpture ? '台座の奥行き' : panel ? '厚み' : '奥行き';

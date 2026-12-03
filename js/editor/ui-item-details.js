@@ -21,7 +21,8 @@ function initializeItemDetailsUi() {
     const sculptureShapeInput = document.getElementById('editSculptureBaseShape');
     const pedestalControls = initializeSculpturePedestalControls('editSculpture', {
         widthInput: itemWidthInput, depthInput: itemDepthInput, heightInput: itemHeightInput,
-        onChange: () => { refreshSculptureFields(selectedItemForEditing); applyItemEdit(); }
+        onChange: () => { refreshSculptureFields(selectedItemForEditing); applyItemEdit(); },
+        isSculpture: () => selectedItemForEditing?.displayType === 'sculpture'
     });
     const refreshSculptureFields = obj => {
         const sculpture = obj?.displayType === 'sculpture';
@@ -32,7 +33,7 @@ function initializeItemDetailsUi() {
         document.getElementById('editSculptureBaseFields').hidden = !sculpture;
         document.getElementById('editItemWidthLabel').textContent = sculpture ? (circle ? '台座の直径' : '台座の幅') : '幅';
         document.getElementById('editItemHeightLabel').textContent = sculpture
-            ? (pedestalControls.enabled.checked ? '下部台座の高さ' : '全高（台座込み）') : '高さ';
+            ? '下部台座の高さ' : '高さ';
         itemDepthInput.closest('.form-group').hidden = circle;
         if (itemDepthLabel) itemDepthLabel.textContent = sculpture ? '台座の奥行き' : ['floor','hanging-object'].includes(obj?.displayType) ? '奥行き' : '厚み';
         pedestalControls.refresh();
@@ -99,7 +100,7 @@ function initializeItemDetailsUi() {
             pedestalControls.load(selectedItemForEditing);
             refreshSculptureFields(selectedItemForEditing);
             if (itemWidthInput) itemWidthInput.value = cmToMm(selectedItemForEditing.cmWidth ?? 150);
-            if (itemHeightInput) itemHeightInput.value = cmToMm(normalizeSculpturePedestal(selectedItemForEditing.sculpturePedestal)?.baseHeightCm ?? selectedItemForEditing.cmHeight ?? 100);
+            // 高さ欄はload()で下部台座高または通常作品高に設定済み。
             if (itemDepthInput) itemDepthInput.value = cmToMm(selectedItemForEditing.cmDepth ?? 5);
             if (itemAngleInput) itemAngleInput.value = Math.round(selectedItemForEditing.angle || 0);
             window.refreshArtworkHeightEditor(selectedItemForEditing);
