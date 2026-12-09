@@ -4,6 +4,34 @@
     background: #292e31 !important;
     border-color: #41484b !important;
 }
+/* 機能欄のスクロール位置は細い角形の線で示し、操作部分だけ少し明るくします。 */
+.sidebar,
+.tool-palette {
+    scrollbar-width: thin;
+    scrollbar-color: #4b5357 transparent;
+}
+@supports selector(::-webkit-scrollbar) {
+    .sidebar,
+    .tool-palette { scrollbar-width: auto; scrollbar-color: auto; }
+}
+.sidebar::-webkit-scrollbar,
+.tool-palette::-webkit-scrollbar { width: 6px; height: 6px; }
+.sidebar::-webkit-scrollbar-track,
+.tool-palette::-webkit-scrollbar-track { background: transparent; }
+.sidebar::-webkit-scrollbar-thumb,
+.tool-palette::-webkit-scrollbar-thumb {
+    min-height: 24px;
+    background: #4b5357;
+    background-clip: padding-box;
+    border: 2px solid transparent;
+    border-radius: 0;
+}
+.sidebar::-webkit-scrollbar-thumb:hover,
+.tool-palette::-webkit-scrollbar-thumb:hover { background-color: #727b80; }
+.sidebar::-webkit-scrollbar-button,
+.tool-palette::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.sidebar::-webkit-scrollbar-corner,
+.tool-palette::-webkit-scrollbar-corner { background: transparent; }
 .sidebar .panel-section,
 .sidebar .panel-section.workflow-section,
 .sidebar .panel-section.navigation-section,
@@ -481,6 +509,7 @@ header h1 .brand-subtitle {
 #perspectiveSummary { margin: 8px 0 0; }
 
 #newExhibitionDialog,
+#artworkHistoryDialog,
 #layoutVariantDialog,
 #saveExhibitionAsDialog,
 #artworkOutlineDialog {
@@ -492,10 +521,12 @@ header h1 .brand-subtitle {
     color: #e0e5e8;
 }
 #newExhibitionDialog::backdrop,
+#artworkHistoryDialog::backdrop,
 #layoutVariantDialog::backdrop,
 #saveExhibitionAsDialog::backdrop,
 #artworkOutlineDialog::backdrop { background: rgba(10, 13, 15, .76); }
 #newExhibitionHeading,
+#artworkHistoryHeading,
 #layoutVariantHeading,
 #saveExhibitionAsHeading,
 #artworkOutlineHeading { font-size: 16px; margin: 0 0 14px; }
@@ -510,6 +541,23 @@ header h1 .brand-subtitle {
 .exhibition-history-title { display: block; font-size: 13px; overflow-wrap: anywhere; }
 .exhibition-history-meta, .exhibition-history-empty { display: block; margin-top: 4px; font-size: 11px; color: #aab5bc; }
 #openSavedExhibitionPanel { margin-bottom: 12px; }
+#artworkHistoryDialog { width: min(620px, 94vw); max-height: 90vh; max-height: 90dvh; overflow-y: auto; }
+.artwork-history-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.artwork-history-heading h2 { margin: 0 !important; }
+.artwork-history-heading .btn { width: auto; margin: 0; padding: 5px 10px; }
+#artworkHistoryList { max-height: 45vh; max-height: 45dvh; }
+.artwork-history-item[aria-pressed="true"] { background: #ffffff0e; }
+.artwork-history-item .exhibition-history-meta { line-height: 1.6; overflow-wrap: anywhere; }
+#artworkHistoryDescription { max-height: 80px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.artwork-history-actions { display: flex; gap: 10px; margin-top: 12px; }
+.artwork-history-actions .btn { flex: 1; margin: 0; }
+.artwork-type-field { margin-top: 12px; }
+.artwork-identification { padding: 10px 0 4px; border-top: 1px solid var(--cc-divider); }
+.sidebar #artworkName { min-height: 32px; font-size: 13px; }
+.artwork-dimensions { min-width: 0; margin: 8px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--cc-divider); }
+.artwork-dimensions legend { padding: 0 6px 0 0; font-size: 11px; color: var(--cc-text); }
+.artwork-dimensions input:not([type="checkbox"]) { text-align: right; font-variant-numeric: tabular-nums; }
+.artwork-image-fields { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--cc-divider); }
 .artwork-outline-controls { margin-bottom: 5px; }
 #artworkOutlinePreview {
     display: block;

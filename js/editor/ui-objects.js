@@ -27,8 +27,9 @@ function refreshArtworkCatalog() {
         select.appendChild(option);
     });
     select.value = savedArtworkCatalog.some(item => item.id === selected) ? selected : '';
-    if (addButton) addButton.disabled = !select.value;
-    if (deleteButton) deleteButton.disabled = !select.value;
+    if (addButton) addButton.disabled = !select.value || window.CURATOR_ROLE === 'viewer';
+    if (deleteButton) deleteButton.disabled = !select.value || window.CURATOR_ROLE === 'viewer';
+    window.refreshArtworkHistory?.();
 }
 
 function upsertArtworkCatalogEntry(data, preferredId = '') {
@@ -121,8 +122,8 @@ function initializeObjectControlsUi() {
     const deleteSavedArtworkButton = document.getElementById('btnDeleteSavedArtwork');
     refreshArtworkCatalog();
     savedArtworkSelect?.addEventListener('change', () => {
-        if (addSavedArtworkButton) addSavedArtworkButton.disabled = !savedArtworkSelect.value;
-        if (deleteSavedArtworkButton) deleteSavedArtworkButton.disabled = !savedArtworkSelect.value;
+        if (addSavedArtworkButton) addSavedArtworkButton.disabled = !savedArtworkSelect.value || window.CURATOR_ROLE === 'viewer';
+        if (deleteSavedArtworkButton) deleteSavedArtworkButton.disabled = !savedArtworkSelect.value || window.CURATOR_ROLE === 'viewer';
     });
 
     deleteSavedArtworkButton?.addEventListener('click', () => {
@@ -135,6 +136,7 @@ function initializeObjectControlsUi() {
     });
 
     addSavedArtworkButton?.addEventListener('click', () => {
+        if (window.CURATOR_ROLE === 'viewer' || isTransitioning || isUndoRedoOperation) return;
         const item = savedArtworkCatalog.find(entry => entry.id === savedArtworkSelect?.value);
         if (!item || !addButton) return;
         document.getElementById('artworkName').value = item.name;
@@ -151,9 +153,12 @@ function initializeObjectControlsUi() {
         document.getElementById('displayType').dispatchEvent(new Event('change', { bubbles: true }));
         outlineEditor.set(item.artworkOutline);
         pendingArtworkCatalogId = item.id;
-        addButton.click();
-        pendingArtworkCatalogId = '';
+        const count = canvas.getObjects().length;
+        try { addButton.click(); }
+        finally { pendingArtworkCatalogId = ''; }
+        if (canvas.getObjects().length > count) document.getElementById('artworkHistoryDialog')?.close();
     });
+    initializeArtworkHistoryUi();
     // ----------------------------------------------------
     // 展示品（作品）の追加
     // ----------------------------------------------------

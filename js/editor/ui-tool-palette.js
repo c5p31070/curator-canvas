@@ -38,8 +38,7 @@ function initializeToolPalette() {
             button.setAttribute('aria-pressed', String(selected));
         });
 
-        if (tool === 'draw') toggleFreeDrawingMode(true);
-        else if (isFreeDrawingMode) toggleFreeDrawingMode(false);
+        if (tool !== 'draw' && isFreeDrawingMode) toggleFreeDrawingMode(false);
 
         if (tool === 'setup' && !isAdminMode) {
             document.getElementById('btnToggleAdminMode')?.click();

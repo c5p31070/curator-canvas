@@ -359,7 +359,6 @@
                     </div>
                     <div class="form-row">
                         <button id="btnAddShape" class="btn btn-secondary" type="button">図形を追加</button>
-                        <button id="btnUpdateShape" class="btn btn-secondary" type="button">選択図形を更新</button>
                     </div>
                     <button id="btnShapeFreeTransform" class="btn btn-secondary" type="button" aria-pressed="false" data-tooltip="オンにして図形を選択。水色の点で頂点、黄色の点で曲線を調整します。Escで終了します。">自由変形</button>
                 </div>
@@ -480,18 +479,12 @@
                     <span><i class="artwork-swatch-fixture" aria-hidden="true"></i>固定設備</span>
                 </div>
 
-                <div class="form-group">
-                    <label for="savedArtworkSelect">保存済み展示品</label>
-                    <select id="savedArtworkSelect" class="form-control">
+                <button id="btnArtworkHistory" class="btn btn-secondary" type="button">展示品履歴</button>
+                    <select id="savedArtworkSelect" hidden aria-hidden="true" tabindex="-1">
                         <option value="">保存済み展示品はありません</option>
                     </select>
-                </div>
-                <div class="form-row saved-artwork-actions">
-                    <button id="btnAddSavedArtwork" class="btn btn-secondary" type="button" disabled>選択した展示品を追加</button>
-                    <button id="btnDeleteSavedArtwork" class="btn btn-secondary" type="button" disabled>保存一覧から削除</button>
-                </div>
 
-                <div class="form-group">
+                <div class="form-group artwork-type-field">
                     <label for="displayType">
                         展示方法（タイプ）
                     </label>
@@ -512,6 +505,18 @@
                 </div>
 
                 <div id="artworkObjectFields">
+                    <div class="artwork-identification">
+                        <div class="form-group">
+                            <label for="artworkName">作品名 / 展示物名</label>
+                            <input type="text" id="artworkName" class="form-control">
+                        </div>
+                        <div class="form-group">
+                            <label for="artworkDescription">説明・注意事項</label>
+                            <textarea id="artworkDescription" class="form-control" rows="2"></textarea>
+                        </div>
+                    </div>
+                    <fieldset class="artwork-dimensions">
+                        <legend>寸法・配置</legend>
                     <div id="hangingArtworkFields" class="form-group" hidden>
                         <label for="hangingArtworkDrop">天井から展示物の上端まで (mm)</label>
                         <input id="hangingArtworkDrop" class="form-control" type="number" min="0" step="1" value="500">
@@ -537,23 +542,6 @@
                     <div class="form-row artwork-outline-controls" id="artworkOutlineControls">
                         <button id="btnEditArtworkOutline" class="btn btn-secondary" type="button">形を編集</button>
                         <button id="btnResetArtworkOutline" class="btn btn-secondary" type="button" hidden>長方形に戻す</button>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="artworkName">
-                            作品名 / 展示物名
-                        </label>
-
-                        <input
-                            type="text"
-                            id="artworkName"
-                            class="form-control"
-                        >
-                    </div>
-
-                    <div class="form-group">
-                        <label for="artworkDescription">説明・注意事項</label>
-                        <textarea id="artworkDescription" class="form-control" rows="2"></textarea>
                     </div>
 
                     <div class="form-row">
@@ -613,6 +601,7 @@
                         <label for="artworkCenterHeight">床から作品中央まで (mm)</label>
                         <input id="artworkCenterHeight" class="form-control" type="number" min="0" step="1" data-tooltip="任意。壁面図ではこの高さに配置します。未入力なら配置位置から高さを取得します。">
                     </div>
+                    </fieldset>
                 </div>
 
                 <div id="wallExhibitionFields" hidden>
@@ -635,7 +624,7 @@
                     </div>
                     <button id="btnRemoveWallExhibition" class="btn btn-secondary" type="button" hidden>壁面全体の展示を解除</button>
                 </div>
-                <div id="artworkImageFields" class="form-group" hidden>
+                <div id="artworkImageFields" class="form-group artwork-image-fields" hidden>
                         <label for="artworkImage">作品画像（パース用）</label>
                         <input id="artworkImage" class="form-control" type="file" accept="image/jpeg,image/png,image/webp">
                         <div class="artwork-image-preview-frame" hidden><img id="artworkImagePreview" class="artwork-image-preview" alt="作品画像" hidden></div>
@@ -934,9 +923,9 @@
                     <button class="tool-icon" type="button" data-action="redo" title="やり直す" aria-label="やり直す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 7 5 5-5 5m5-5H11a6 6 0 0 0-6 6v2"/><path class="tool-icon-detail" d="M3 20h4"/></svg><span class="tool-label">やり直す</span></button>
                 </div>
                 <div class="tool-group tool-group-output">
-                    <button class="tool-icon" type="button" data-tool="team" title="チーム共有" aria-label="チーム共有"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 14H4v-8h11v4m-3 0h8v8h-8z"/><path class="tool-icon-detail" d="M7 10h3m4 4h4m-4 2h4"/></svg><span class="tool-label">チーム</span></button>
-                    <button class="tool-icon" type="button" data-tool="pdf" aria-label="PDF出力" aria-pressed="false" data-tooltip="平面図と登録済みの壁面図を指示書にまとめます。"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4"/><path class="tool-icon-detail" d="M9 15h7m-3-4v4m-2-2 2 2 2-2m-6 5h7"/></svg><span class="tool-label">PDF</span></button>
                     <button class="tool-icon" type="button" data-tool="perspective" aria-label="パース試作" title="パース試作"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 4l7 5h6l5-5M3 20l7-5h6l5 5M10 9v6m6-6v6"/><path class="tool-icon-detail" d="M12 12h2m-1-1v2"/></svg><span class="tool-label">パース</span></button>
+                    <button class="tool-icon" type="button" data-tool="pdf" aria-label="PDF出力" aria-pressed="false" data-tooltip="平面図と登録済みの壁面図を指示書にまとめます。"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4"/><path class="tool-icon-detail" d="M9 15h7m-3-4v4m-2-2 2 2 2-2m-6 5h7"/></svg><span class="tool-label">PDF</span></button>
+                    <button class="tool-icon" type="button" data-tool="team" title="チーム共有" aria-label="チーム共有"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 14H4v-8h11v4m-3 0h8v8h-8z"/><path class="tool-icon-detail" d="M7 10h3m4 4h4m-4 2h4"/></svg><span class="tool-label">チーム</span></button>
                 </div>
             </nav>
 
@@ -1044,6 +1033,22 @@
             </div>
         </form>
     </dialog>
+    <dialog id="artworkHistoryDialog" aria-labelledby="artworkHistoryHeading">
+        <div class="artwork-history-heading">
+            <h2 id="artworkHistoryHeading">展示品履歴</h2>
+            <button id="btnCloseArtworkHistory" class="btn btn-secondary" type="button">閉じる</button>
+        </div>
+        <div class="form-group">
+            <label for="artworkHistorySearch">検索</label>
+            <input id="artworkHistorySearch" class="form-control" type="search" autocomplete="off">
+        </div>
+        <div id="artworkHistoryList" class="exhibition-history-list" aria-label="保存済み展示品"></div>
+        <p id="artworkHistoryDescription" class="field-note" hidden></p>
+        <div class="btn-group artwork-history-actions">
+            <button id="btnAddSavedArtwork" class="btn btn-primary" type="button" disabled>追加</button>
+            <button id="btnDeleteSavedArtwork" class="btn btn-secondary" type="button" disabled>履歴から削除</button>
+        </div>
+    </dialog>
     <dialog id="layoutVariantDialog" aria-labelledby="layoutVariantHeading">
         <form id="layoutVariantForm">
             <h2 id="layoutVariantHeading">配置案を追加</h2>
@@ -1052,7 +1057,7 @@
                 <select id="layoutVariantCopyMode" class="form-control">
                     <option value="all">すべてを複製</option>
                     <option value="walls">移動壁のみを複製</option>
-                    <option value="empty">まっさらな状態</option>
+                    <option value="empty">まっさら</option>
                 </select>
             </div>
             <div class="form-group">
@@ -1171,6 +1176,7 @@
     <script src="js/editor/sculpture-pedestal-ui.js" defer></script>
     <script src="js/editor/ui-creation-settings.js" defer></script>
     <script src="js/editor/artwork-numbers.js" defer></script>
+    <script src="js/editor/artwork-history-ui.js" defer></script>
     <script src="js/editor/ui-objects.js" defer></script>
     <script src="js/editor/ui.js" defer></script>
     <script src="js/editor/ui-tool-palette.js" defer></script>
