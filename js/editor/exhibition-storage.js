@@ -73,7 +73,7 @@ function queueCloudExhibitionSave(json) {
         }).eq('id', exhibitionId).eq('team_id', window.CURATOR_TEAM.id)
             .eq('updated_at', record.updated_at).select('id, updated_at').maybeSingle();
         if (error) {
-            console.error('共有配置図の自動保存に失敗しました:', error);
+            console.error('共有レイアウト図の自動保存に失敗しました:', error);
             const status = document.getElementById('saveStatus');
             if (status) status.textContent = '共有保存に失敗しました。ネットワークを確認してください。';
             return;
@@ -82,7 +82,7 @@ function queueCloudExhibitionSave(json) {
             cloudExhibitionConflict = true;
             await refreshCloudExhibitions();
             const status = document.getElementById('saveStatus');
-            if (status) status.textContent = '他のメンバーが先に更新しました。最新の配置図を再読み込みしてください。';
+            if (status) status.textContent = '他のメンバーが先に更新しました。最新のレイアウト図を再読み込みしてください。';
             return;
         }
         record.data = parsed;
@@ -178,7 +178,7 @@ async function persistExhibitionSnapshot(options = {}) {
             return;
         }
         if (cloudExhibitionConflict && !saveAs) {
-            alert('他のメンバーが先に更新しました。最新の配置図を読み込んでから保存してください。');
+            alert('他のメンバーが先に更新しました。最新のレイアウト図を読み込んでから保存してください。');
             return;
         }
         const id = saveAs ? crypto.randomUUID() : source.id;
@@ -211,7 +211,7 @@ async function persistExhibitionSnapshot(options = {}) {
         if (!savedRecord) {
             cloudExhibitionConflict = true;
             await refreshCloudExhibitions();
-            alert('他のメンバーが先に更新しました。最新の配置図を読み込んでから、もう一度保存してください。');
+            alert('他のメンバーが先に更新しました。最新のレイアウト図を読み込んでから、もう一度保存してください。');
             return;
         }
         record.updated_at = savedRecord.updated_at;

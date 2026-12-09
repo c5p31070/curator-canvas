@@ -3,7 +3,7 @@ window.deleteFixedVenueWall = async wallId => {
     if (!isAdminMode || window.CURATOR_ROLE === 'viewer' || isTransitioning || isUndoRedoOperation) return false;
     const wall = wallPlanJsonData[wallId];
     if (!wall || wall.movableWallId) return false;
-    if (!confirm(`共通壁「${wall.title}」を削除しますか？チーム内のすべての配置図から、この壁と固定設備が表示されなくなります。`)) return false;
+    if (!confirm(`共通壁「${wall.title}」を削除しますか？チーム内のすべてのレイアウト図から、この壁と固定設備が表示されなくなります。`)) return false;
     window.cancelLightingPlacement?.();
     window.flushPendingItemEditHistory?.();
     captureCurrentCanvasState();
@@ -28,7 +28,7 @@ function initializeNavigationUi() {
         document.body.classList.toggle('admin-mode', enabled);
         if (adminPanel) adminPanel.hidden = !enabled;
         if (adminModeBanner) adminModeBanner.hidden = !enabled;
-        if (modeButton) modeButton.textContent = enabled ? '配置図作成に戻る' : '管理者モードを開く';
+        if (modeButton) modeButton.textContent = enabled ? 'レイアウト図作成に戻る' : '管理者モードを開く';
         if (modeButton) modeButton.dataset.tooltip = enabled
             ? '壁・縮尺・固定設備を事前設定するモードです。'
             : '壁や縮尺、固定設備の設定を行います。';

@@ -497,7 +497,7 @@ async function renderCombinedPdf(printWindow) {
                     <h1 class="title">${escape(currentTitle)} — ${escape(floor.title)}</h1>
                     <div class="date">発行日: ${escape(today)}</div>
                 </div>
-                ${drawing(floor,'平面配置図',layout.imageWidthMm,layout.imageHeightMm)}
+                ${drawing(floor,'平面レイアウト図',layout.imageWidthMm,layout.imageHeightMm)}
             </section>`).join('');
     }).join('');
     const drawings = floorCaptureList.map(floor => {

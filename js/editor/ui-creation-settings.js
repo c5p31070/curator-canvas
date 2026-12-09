@@ -132,7 +132,7 @@ function initializeCreationSettingsUi() {
     if (btnResetCurrentLayout) {
         btnResetCurrentLayout.addEventListener("click", function() {
             const wallExhibitionNotice = currentExhibitionWall()?.wallExhibition ? '壁面全体の展示も解除されます。' : '';
-            if (!confirm("現在表示中の配置図にある展示物・ピン・描画・図形・寸法線・移動壁をすべて消去しますか？移動壁の前面・裏面の配置も削除されます。" + wallExhibitionNotice)) return;
+            if (!confirm("現在表示中のレイアウト図にある展示物・ピン・描画・図形・寸法線・移動壁をすべて消去しますか？移動壁の前面・裏面の配置も削除されます。" + wallExhibitionNotice)) return;
             window.cancelDimensionDrawing?.();
             window.cancelLightingPlacement?.();
 
@@ -157,7 +157,7 @@ function initializeCreationSettingsUi() {
             saveState();
 
             const statusEl = document.getElementById("saveStatus");
-            if (statusEl) statusEl.innerText = "現在の配置図をリセットしました";
+            if (statusEl) statusEl.innerText = "現在のレイアウト図をリセットしました";
         });
     }
 

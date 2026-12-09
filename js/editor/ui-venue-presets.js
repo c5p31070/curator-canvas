@@ -94,7 +94,7 @@
                 const rails = equipment.filter(object => object.isLightRail);
                 const railIds = new Set(rails.map(object => object.lightId));
                 const spots = canvas.getObjects().filter(object => object.isLightObject && object.lightKind === 'spot' && railIds.has(object.lightRailId));
-                const message = `${FLOOR_PLANS[floorId].title}の事前設定をまとめて削除しますか？\n固定壁 ${walls.length}件（壁面の固定設備を含む）\nライトレール ${rails.length}件\n固定ライト ${equipment.length - rails.length}件\nレール上のスポットライト ${spots.length}個\n固定壁の削除はチーム内の全配置図に反映されます。`;
+                const message = `${FLOOR_PLANS[floorId].title}の事前設定をまとめて削除しますか？\n固定壁 ${walls.length}件（壁面の固定設備を含む）\nライトレール ${rails.length}件\n固定ライト ${equipment.length - rails.length}件\nレール上のスポットライト ${spots.length}個\n固定壁の削除はチーム内の全レイアウト図に反映されます。`;
                 if (!confirm(message)) return;
                 captureCurrentCanvasState();
                 if (walls.length && !await window.deleteVenueWallsForFloor(floorId, walls.map(([id]) => id))) {

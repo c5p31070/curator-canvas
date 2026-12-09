@@ -1,4 +1,4 @@
-// 展覧会名の編集・上書き保存、別名保存、新規作成と配置図履歴の操作を管理します。
+// 展覧会名の編集・上書き保存、別名保存、新規作成とレイアウト図履歴の操作を管理します。
 function refreshExhibitionSaveUi() {
     const readOnly = window.CURATOR_ROLE === 'viewer';
     const input = document.getElementById('exhibitionTitle');
@@ -150,8 +150,8 @@ document.addEventListener('DOMContentLoaded', () => {
         listLoading = false;
         document.getElementById('newExhibitionFields').hidden = saved;
         document.getElementById('openSavedExhibitionPanel').hidden = !saved;
-        document.getElementById('newExhibitionHeading').textContent = saved ? '配置図履歴' : '新規展覧会';
-        openSaved.textContent = saved ? '新規作成に戻る' : '配置図履歴';
+        document.getElementById('newExhibitionHeading').textContent = saved ? 'レイアウト図履歴' : '新規展覧会';
+        openSaved.textContent = saved ? '新規作成に戻る' : 'レイアウト図履歴';
         openSaved.hidden = window.CURATOR_ROLE === 'viewer';
         openSaved.setAttribute('aria-expanded', String(saved));
         status.textContent = '';
@@ -163,7 +163,7 @@ document.addEventListener('DOMContentLoaded', () => {
         historyList.replaceChildren();
         if(!records.length){
             const empty=document.createElement('p');empty.className='exhibition-history-empty';
-            empty.textContent='保存済みの配置図はありません。';historyList.appendChild(empty);
+            empty.textContent='保存済みのレイアウト図はありません。';historyList.appendChild(empty);
         }
         for (const record of records) {
             let data = record.data;
@@ -227,9 +227,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const active=getActiveExhibitionRecord();
             if(cloudExhibitionSaveTimer && active && canEditSharedExhibitions() &&
                 document.getElementById('exhibitionTitle').value.trim()===active.title.trim()) {
-                status.textContent='現在の配置図を保存しています…';
+                status.textContent='現在のレイアウト図を保存しています…';
                 if(!await saveExhibitionSnapshot()) {
-                    status.textContent='現在の配置図を保存できませんでした。通信状態を確認して再度お試しください。';
+                    status.textContent='現在のレイアウト図を保存できませんでした。通信状態を確認して再度お試しください。';
                     return;
                 }
             }

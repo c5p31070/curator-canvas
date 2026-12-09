@@ -1,4 +1,4 @@
-<!-- 配置図エディターの画面です。機能欄、図面の作業領域、各種ダイアログを定義します。 -->
+<!-- レイアウト図エディターの画面です。機能欄、図面の作業領域、各種ダイアログを定義します。 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -32,7 +32,7 @@
 <body>
 
     <header>
-        <h1><span class="brand-wordmark">Curator-Canvas</span> <span class="brand-subtitle">東京都美術館配置図アプリ</span></h1>
+        <h1><span class="brand-wordmark">Curator-Canvas</span> <span class="brand-subtitle">東京都美術館レイアウト図アプリ</span></h1>
         <span id="currentExhibitionName" class="current-exhibition-name" role="button" tabindex="0" aria-label="作業中の展覧会名。ダブルクリックで編集" data-tooltip="ダブルクリックで名前を変更">名称未設定</span>
         <input id="currentExhibitionTitleEditor" class="current-exhibition-name exhibition-title-editor" type="text" maxlength="120" aria-label="展覧会名を編集。Enterで確定、Escで取消" hidden>
         <input id="exhibitionTitle" type="hidden">
@@ -61,7 +61,7 @@
 
             <div class="panel-section mode-switch-section workflow-section tool-panel" data-tool-panel="setup">
                 <h2>管理者モード</h2>
-                <p id="modeDescription" class="mode-description">配置図を作成します。壁を選んで展示物を配置してください。</p>
+                <p id="modeDescription" class="mode-description">レイアウト図を作成します。壁を選んで展示物を配置してください。</p>
                 <button id="btnToggleAdminMode" class="btn btn-secondary" type="button" data-tooltip="壁・縮尺・固定設備を事前設定します。">管理者モードを開く</button>
                 <div id="adminModeBanner" class="admin-mode-banner" hidden>管理者モード</div>
             </div>
@@ -115,7 +115,7 @@
                     <button id="btnDeleteVenuePreset" class="btn btn-danger" type="button" disabled>選択した事前設定を削除</button>
                 </div>
                 <p id="venueWallsStatus" class="field-note" role="status">共通壁を読み込み中…</p>
-                <button id="btnImportVenueWalls" class="btn btn-secondary" type="button" data-tooltip="以前の展覧会に保存した固定壁と固定設備を、全配置図で使う会場設定へ取り込みます。">既存の壁設定を共通化</button>
+                <button id="btnImportVenueWalls" class="btn btn-secondary" type="button" data-tooltip="以前の展覧会に保存した固定壁と固定設備を、全レイアウト図で使う会場設定へ取り込みます。">既存の壁設定を共通化</button>
                 <p class="mode-description">壁の寸法を登録し、壁面図や平面図に設備を配置します。</p>
                 <div class="form-group">
                     <label for="newWallTitle">壁面名</label>
@@ -157,10 +157,10 @@
 
             <!-- データ保存・復元セクション -->
             <div class="panel-section data-section tool-panel" data-tool-panel="data">
-                <h2>保存・配置図履歴</h2>
+                <h2>保存・レイアウト図履歴</h2>
                 <div class="exhibition-entry-actions">
                     <button id="btnNewExhibition" class="btn btn-primary" type="button">新規展覧会</button>
-                    <button id="btnExhibitionHistory" class="btn btn-secondary" type="button">配置図履歴</button>
+                    <button id="btnExhibitionHistory" class="btn btn-secondary" type="button">レイアウト図履歴</button>
                 </div>
 
 
@@ -833,7 +833,7 @@
                         <select id="inviteMemberRole" class="form-control">
                             <option value="editor">編集者</option>
                             <option value="viewer">閲覧者</option>
-                            <option value="guest">ゲスト（配置図の編集可）</option>
+                            <option value="guest">ゲスト（レイアウト図の編集可）</option>
                         </select>
                     </div>
                     <button id="btnInviteMember" class="btn btn-primary" type="button">招待を送る</button>
@@ -908,7 +908,7 @@
             <nav class="tool-palette" aria-label="機能">
                 <div class="tool-group tool-group-setup">
                     <button class="tool-icon" type="button" data-tool="setup" title="管理者モード・縮尺設定" aria-label="管理者モード・縮尺設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v17h17v-4H8V3z"/><path class="tool-icon-detail" d="M8 7H6m2 5H6m6 4v2m5-2v2M13 6h7m-3.5-3v6"/></svg><span class="tool-label">管理者モード</span></button>
-                    <button class="tool-icon" type="button" data-tool="data" title="保存・配置図履歴" aria-label="保存・配置図履歴"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v4H3zM5 11v9h14v-9M6 7V4h12v3"/><path class="tool-icon-detail" d="M10 14h4m-5 3h6"/></svg><span class="tool-label">保存</span></button>
+                    <button class="tool-icon" type="button" data-tool="data" title="保存・レイアウト図履歴" aria-label="保存・レイアウト図履歴"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v4H3zM5 11v9h14v-9M6 7V4h12v3"/><path class="tool-icon-detail" d="M10 14h4m-5 3h6"/></svg><span class="tool-label">保存</span></button>
                 </div>
                 <div class="tool-group tool-group-views" aria-label="図面表示">
                     <button class="tool-icon" type="button" data-action="floor" title="平面図を表示" aria-label="平面図を表示" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V4h18v15h-5M3 19h7v-6m-7-2h5m5-7v5h8"/><path class="tool-icon-detail" d="M10 13a6 6 0 0 1 6 6"/></svg><span class="tool-label">平面図</span></button>
@@ -1016,7 +1016,7 @@
                 </div>
             </div>
             <div id="openSavedExhibitionPanel" hidden>
-                <div id="exhibitionHistoryList" class="exhibition-history-list" role="group" aria-label="開く配置図を選択"></div>
+                <div id="exhibitionHistoryList" class="exhibition-history-list" role="group" aria-label="開くレイアウト図を選択"></div>
                 <div class="btn-group">
                     <button id="btnRefreshSavedFromDialog" class="btn btn-secondary" type="button">再読み込み</button>
                 </div>
@@ -1024,7 +1024,7 @@
             <p id="newExhibitionStatus" class="field-note" role="status"></p>
             <div class="btn-group">
                 <button id="btnCreateExhibition" class="btn btn-primary" type="submit">作成を始める</button>
-                <button id="btnOpenSavedFromNew" class="btn btn-secondary" type="button" aria-controls="openSavedExhibitionPanel" aria-expanded="false">配置図履歴</button>
+                <button id="btnOpenSavedFromNew" class="btn btn-secondary" type="button" aria-controls="openSavedExhibitionPanel" aria-expanded="false">レイアウト図履歴</button>
                 <button id="btnCancelNewExhibition" class="btn btn-secondary" type="button">閉じる</button>
             </div>
         </form>

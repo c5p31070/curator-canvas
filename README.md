@@ -1,22 +1,22 @@
 # Curator-Canvas
 
-東京都美術館の展覧会配置図を作成するWebアプリです。
+東京都美術館の展覧会レイアウト図を作成するWebアプリです。
 
 ## 起動
 
-ローカルの静的サーバーで `index.html` を開き、「ログインして配置図を開く」へ進みます。ログインには設定済みのSupabaseプロジェクトを使います。
+ローカルの静的サーバーで `index.html` を開き、「ログインしてレイアウト図を開く」へ進みます。ログインには設定済みのSupabaseプロジェクトを使います。
 
 ## ファイル構成
 
 | 場所 | 役割 |
 | --- | --- |
-| `index.html`、`login.html`、`editor.html` | トップ、ログイン、配置図編集 |
+| `index.html`、`login.html`、`editor.html` | トップ、ログイン、レイアウト図編集 |
 | `css/entry.css`、`css/visual-tokens.css` | トップとログインのレイアウト、画面共通の色と書体 |
 | `css/editor.css`、`css/theme.css`、`css/dark-mode.css` | 編集画面の基本レイアウトとテーマ |
 | `css/editor-workspace.css`、`css/editor-account.css` | 図面とツールの表示、アカウント表示と閲覧者向けスタイル |
 | `js/editor/core.js` | キャンバスの初期化、会場・縮尺・共有状態 |
 | `js/editor/exhibition-storage.js` | 展覧会の保存・読み込みとチーム共有 |
-| `js/editor/canvas-state.js` | 配置図の保存形式、復元、Undo／Redo |
+| `js/editor/canvas-state.js` | レイアウト図の保存形式、復元、Undo／Redo |
 | `js/editor/canvas-objects.js`、`js/editor/crowd-display.js` | オブジェクトの見た目と編集制御、混雑表示 |
 | `js/editor/view.js`、`js/editor/interaction.js` | 平面図と壁面図の切り替え、キャンバス操作と衝突判定 |
 | `js/editor/` の機能別ファイル | 照明、壁、展示物の輪郭、寸法線、パース、PDFなど |
@@ -42,4 +42,4 @@
 5. `supabase/functions/invite-member` をSupabase Edge Functionとしてデプロイします。SupabaseはURLとPublishable/Secret keyを関数環境へ自動で渡します。Secret keyをブラウザーやGitへ置かないでください。
 6. リポジトリをVercelに接続して静的サイトとして公開し、公開URLをSupabaseのURL Configurationに登録します。
 
-管理者はチーム機能から編集者・閲覧者・ゲストを招待できます。ゲストの追加とデモログインの手順は [ゲスト設定](docs/GUEST_DEMO.md) にあります。保存済みの配置図はチームで共有され、編集内容は選択中の配置図に自動保存されます。
+管理者はチーム機能から編集者・閲覧者・ゲストを招待できます。ゲストの追加とデモログインの手順は [ゲスト設定](docs/GUEST_DEMO.md) にあります。保存済みのレイアウト図はチームで共有され、編集内容は選択中のレイアウト図に自動保存されます。
