@@ -7,7 +7,7 @@ function initializeToolPalette() {
     const panels = [...document.querySelectorAll('[data-tool-panel]')];
     const buttons = [...palette.querySelectorAll('[data-tool]')];
 
-    const activate = (tool, toggle = false) => {
+    const activate = tool => {
         if (tool === 'setup' && window.CURATOR_ROLE === 'guest') return;
         window.cancelMovableWallDrawing?.();
         window.cancelPerspectivePick?.();
@@ -16,20 +16,9 @@ function initializeToolPalette() {
         window.cancelDimensionDrawing?.();
         window.cancelLightingPlacement?.();
         const targets = panels.filter(panel => panel.dataset.toolPanel === tool);
-        const alreadyOpen = targets.length > 0 && targets.every(panel => panel.classList.contains('is-open'));
         panels.forEach(panel => panel.classList.remove('is-open'));
         window.refreshPerspectiveGuide?.();
         window.refreshMovableWallSlotGuide?.();
-
-        if (toggle && alreadyOpen) {
-            window.endShapeFreeTransform?.();
-            if (tool === 'draw' && isFreeDrawingMode) toggleFreeDrawingMode(false);
-            buttons.forEach(button => {
-                button.classList.remove('active');
-                button.setAttribute('aria-pressed', 'false');
-            });
-            return;
-        }
 
         targets.forEach(panel => panel.classList.add('is-open'));
         buttons.forEach(button => {
@@ -57,7 +46,7 @@ function initializeToolPalette() {
         if (!button) return;
 
         if (button.dataset.tool) {
-            activate(button.dataset.tool, true);
+            activate(button.dataset.tool);
             return;
         }
 
