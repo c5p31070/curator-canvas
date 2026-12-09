@@ -33,7 +33,9 @@
 
     <header>
         <h1><span class="brand-wordmark">Curator-Canvas</span> <span class="brand-subtitle">東京都美術館配置図アプリ</span></h1>
-        <span id="currentExhibitionName" class="current-exhibition-name" aria-label="作業中の展覧会">名称未設定</span>
+        <span id="currentExhibitionName" class="current-exhibition-name" role="button" tabindex="0" aria-label="作業中の展覧会名。ダブルクリックで編集" data-tooltip="ダブルクリックで名前を変更">名称未設定</span>
+        <input id="currentExhibitionTitleEditor" class="current-exhibition-name exhibition-title-editor" type="text" maxlength="120" aria-label="展覧会名を編集。Enterで確定、Escで取消" hidden>
+        <input id="exhibitionTitle" type="hidden">
         <button id="btnToggleOperationPanel" class="mobile-panel-toggle" type="button" aria-controls="operationPanel" aria-expanded="true">操作欄</button>
 
         <div class="account-controls">
@@ -155,55 +157,38 @@
 
             <!-- データ保存・復元セクション -->
             <div class="panel-section data-section tool-panel" data-tool-panel="data">
-                <h2>データ保存・復元</h2>
-                <button id="btnNewExhibition" class="btn btn-primary" type="button">新規展覧会</button>
-
-                <div class="form-group">
-                    <label for="exhibitionTitle">保存する展覧会名</label>
-                    <input type="text" id="exhibitionTitle" class="form-control" data-tooltip="開いている展覧会と違う名前で保存すると、別の展覧会として新規保存します。">
+                <h2>保存・配置図履歴</h2>
+                <div class="exhibition-entry-actions">
+                    <button id="btnNewExhibition" class="btn btn-primary" type="button">新規展覧会</button>
+                    <button id="btnExhibitionHistory" class="btn btn-secondary" type="button">配置図履歴</button>
                 </div>
+
 
                 <div class="btn-group section-actions">
                     <button id="btnSaveData" class="btn btn-primary">
                         展覧会を保存
                     </button>
-                    <button id="btnResetCurrentLayout" class="btn btn-danger">
-                        配置をリセット
-                    </button>
+                    <button id="btnSaveExhibitionAs" class="btn btn-secondary" type="button">別名保存</button>
                 </div>
+                <button id="btnResetCurrentLayout" class="btn btn-danger" type="button">配置をリセット</button>
 
-                <div class="form-group saved-exhibitions-group">
-                    <label for="savedExhibitions">保存済みの展覧会</label>
-                    <select id="savedExhibitions" class="form-control">
+                    <select id="savedExhibitions" hidden aria-hidden="true" tabindex="-1">
                         <option value="">保存済み展覧会を選択</option>
                     </select>
-                </div>
                 <div class="btn-group section-actions">
-                    <button id="btnLoadExhibition" class="btn btn-dark">配置図を開く</button>
-                    <button id="btnDeleteExhibition" class="btn btn-danger">保存を削除</button>
+                    <button id="btnDeleteExhibition" class="btn btn-danger" type="button">現在の展覧会を削除</button>
                 </div>
 
-                <div class="layout-variants-section" id="renameExhibitionSection">
-                    <h3>名前を編集</h3>
-                    <div class="form-group">
-                        <label for="renameExhibitionTitle">新しい展覧会名</label>
-                        <input id="renameExhibitionTitle" class="form-control" type="text" disabled>
-                    </div>
-                    <button id="btnRenameExhibition" class="btn btn-secondary" type="button" disabled data-tooltip="現在開いている保存済み展覧会の名前だけを変更します。">名前を変更</button>
-                </div>
 
                 <div class="layout-variants-section">
                     <h3>配置案</h3>
                     <div class="form-group">
-                        <label for="layoutVariants">表示する案</label>
-                        <select id="layoutVariants" class="form-control"></select>
+                        <label for="layoutVariants">配置案一覧</label>
+                        <select id="layoutVariants" class="form-control" size="4" aria-label="配置案を選択して切り替え"></select>
                     </div>
-                    <div class="form-group">
-                        <label for="newLayoutVariantName">新しい案の名前</label>
-                        <input id="newLayoutVariantName" class="form-control" type="text" maxlength="80">
-                    </div>
+                    <button id="btnSaveLayoutVariant" class="btn btn-secondary" type="button">配置案を追加</button>
                     <div class="form-row">
-                        <button id="btnSaveLayoutVariant" class="btn btn-secondary" type="button" data-tooltip="現在の配置を別案として保存します。名前が空欄なら配置案B、配置案Cのように付けます。">別案を保存</button>
+                        <button id="btnRenameLayoutVariant" class="btn btn-secondary" type="button">名前変更</button>
                         <button id="btnDeleteLayoutVariant" class="btn btn-secondary" type="button">案を削除</button>
                     </div>
                 </div>
@@ -924,6 +909,7 @@
             <nav class="tool-palette" aria-label="機能">
                 <div class="tool-group tool-group-setup">
                     <button class="tool-icon" type="button" data-tool="setup" title="管理者モード・縮尺設定" aria-label="管理者モード・縮尺設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v17h17v-4H8V3z"/><path class="tool-icon-detail" d="M8 7H6m2 5H6m6 4v2m5-2v2M13 6h7m-3.5-3v6"/></svg><span class="tool-label">管理者モード</span></button>
+                    <button class="tool-icon" type="button" data-tool="data" title="保存・配置図履歴" aria-label="保存・配置図履歴"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v4H3zM5 11v9h14v-9M6 7V4h12v3"/><path class="tool-icon-detail" d="M10 14h4m-5 3h6"/></svg><span class="tool-label">保存</span></button>
                 </div>
                 <div class="tool-group tool-group-views" aria-label="図面表示">
                     <button class="tool-icon" type="button" data-action="floor" title="平面図を表示" aria-label="平面図を表示" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V4h18v15h-5M3 19h7v-6m-7-2h5m5-7v5h8"/><path class="tool-icon-detail" d="M10 13a6 6 0 0 1 6 6"/></svg><span class="tool-label">平面図</span></button>
@@ -948,7 +934,6 @@
                     <button class="tool-icon" type="button" data-action="redo" title="やり直す" aria-label="やり直す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 7 5 5-5 5m5-5H11a6 6 0 0 0-6 6v2"/><path class="tool-icon-detail" d="M3 20h4"/></svg><span class="tool-label">やり直す</span></button>
                 </div>
                 <div class="tool-group tool-group-output">
-                    <button class="tool-icon" type="button" data-tool="data" title="保存・呼び出し" aria-label="保存・呼び出し"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v4H3zM5 11v9h14v-9M6 7V4h12v3"/><path class="tool-icon-detail" d="M10 14h4m-5 3h6"/></svg><span class="tool-label">保存</span></button>
                     <button class="tool-icon" type="button" data-tool="team" title="チーム共有" aria-label="チーム共有"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 14H4v-8h11v4m-3 0h8v8h-8z"/><path class="tool-icon-detail" d="M7 10h3m4 4h4m-4 2h4"/></svg><span class="tool-label">チーム</span></button>
                     <button class="tool-icon" type="button" data-tool="pdf" aria-label="PDF出力" aria-pressed="false" data-tooltip="平面図と登録済みの壁面図を指示書にまとめます。"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4"/><path class="tool-icon-detail" d="M9 15h7m-3-4v4m-2-2 2 2 2-2m-6 5h7"/></svg><span class="tool-label">PDF</span></button>
                     <button class="tool-icon" type="button" data-tool="perspective" aria-label="パース試作" title="パース試作"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 4l7 5h6l5-5M3 20l7-5h6l5 5M10 9v6m6-6v6"/><path class="tool-icon-detail" d="M12 12h2m-1-1v2"/></svg><span class="tool-label">パース</span></button>
@@ -1026,24 +1011,58 @@
                     <label for="newExhibitionVenue">会場</label>
                     <select id="newExhibitionVenue" class="form-control" required>
                         <option value="">会場を選択</option>
-                        <option value="special">企画展会場</option>
-                        <option value="public">公募展会場</option>
+                        <option value="special">企画展示室</option>
+                        <option value="public">公募展示室</option>
                     </select>
                 </div>
             </div>
             <div id="openSavedExhibitionPanel" hidden>
-                <label for="newSavedExhibitionSelect">保存済みの展覧会</label>
-                <select id="newSavedExhibitionSelect" class="form-control" size="6" aria-label="開く展覧会を選択"></select>
+                <div id="exhibitionHistoryList" class="exhibition-history-list" role="group" aria-label="開く配置図を選択"></div>
                 <div class="btn-group">
-                    <button id="btnLoadSavedFromDialog" class="btn btn-primary" type="button" disabled>選択した展覧会を開く</button>
                     <button id="btnRefreshSavedFromDialog" class="btn btn-secondary" type="button">再読み込み</button>
                 </div>
             </div>
             <p id="newExhibitionStatus" class="field-note" role="status"></p>
             <div class="btn-group">
                 <button id="btnCreateExhibition" class="btn btn-primary" type="submit">作成を始める</button>
-                <button id="btnOpenSavedFromNew" class="btn btn-secondary" type="button" aria-controls="openSavedExhibitionPanel" aria-expanded="false">保存済みを開く</button>
+                <button id="btnOpenSavedFromNew" class="btn btn-secondary" type="button" aria-controls="openSavedExhibitionPanel" aria-expanded="false">配置図履歴</button>
                 <button id="btnCancelNewExhibition" class="btn btn-secondary" type="button">閉じる</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="saveExhibitionAsDialog" aria-labelledby="saveExhibitionAsHeading">
+        <form id="saveExhibitionAsForm">
+            <h2 id="saveExhibitionAsHeading">別名保存</h2>
+            <div class="form-group">
+                <label for="saveExhibitionAsTitle">新しい展覧会名</label>
+                <input id="saveExhibitionAsTitle" class="form-control" type="text" required maxlength="120">
+            </div>
+            <p id="saveExhibitionAsStatus" class="field-note" role="status"></p>
+            <div class="btn-group">
+                <button id="btnConfirmSaveExhibitionAs" class="btn btn-primary" type="submit">別名で保存</button>
+                <button id="btnCancelSaveExhibitionAs" class="btn btn-secondary" type="button">キャンセル</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="layoutVariantDialog" aria-labelledby="layoutVariantHeading">
+        <form id="layoutVariantForm">
+            <h2 id="layoutVariantHeading">配置案を追加</h2>
+            <div id="layoutVariantCopyFields" class="form-group">
+                <label for="layoutVariantCopyMode">引き継ぐ内容</label>
+                <select id="layoutVariantCopyMode" class="form-control">
+                    <option value="all">すべてを複製</option>
+                    <option value="walls">移動壁のみを複製</option>
+                    <option value="empty">まっさらな状態</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="newLayoutVariantName">配置案の名前</label>
+                <input id="newLayoutVariantName" class="form-control" type="text" required maxlength="80">
+            </div>
+            <p id="layoutVariantStatus" class="field-note" role="status"></p>
+            <div class="btn-group">
+                <button id="btnConfirmLayoutVariant" class="btn btn-primary" type="submit">追加</button>
+                <button id="btnCancelLayoutVariant" class="btn btn-secondary" type="button">キャンセル</button>
             </div>
         </form>
     </dialog>

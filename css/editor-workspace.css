@@ -134,9 +134,10 @@ header h1 .brand-subtitle {
     vertical-align: baseline;
 }
 .current-exhibition-name {
-    flex: 1 1 0;
+    flex: .28 1 0;
     min-width: 0;
     margin: 0 16px;
+    margin-right: auto;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -250,6 +251,19 @@ header h1 .brand-subtitle {
     font-size: 11px;
     font-weight: 400;
 }
+.sidebar .exhibition-entry-actions {
+    display: grid;
+    gap: 10px;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--cc-divider);
+}
+.sidebar .exhibition-entry-actions .btn {
+    width: 100%; margin: 0; min-height: 40px; font-size: 13px;
+    text-align: left; padding: 10px 12px;
+}
+#layoutVariants { height: auto; min-height: 94px; padding: 3px; }
+#layoutVariants option { padding: 6px 8px; }
 
 /* Plan views behave visually as flat tabs within the tool strip. */
 .tool-group-views {
@@ -467,6 +481,8 @@ header h1 .brand-subtitle {
 #perspectiveSummary { margin: 8px 0 0; }
 
 #newExhibitionDialog,
+#layoutVariantDialog,
+#saveExhibitionAsDialog,
 #artworkOutlineDialog {
     box-sizing: border-box;
     width: min(420px, 94vw);
@@ -476,11 +492,23 @@ header h1 .brand-subtitle {
     color: #e0e5e8;
 }
 #newExhibitionDialog::backdrop,
+#layoutVariantDialog::backdrop,
+#saveExhibitionAsDialog::backdrop,
 #artworkOutlineDialog::backdrop { background: rgba(10, 13, 15, .76); }
 #newExhibitionHeading,
+#layoutVariantHeading,
+#saveExhibitionAsHeading,
 #artworkOutlineHeading { font-size: 16px; margin: 0 0 14px; }
-#newSavedExhibitionSelect { width: 100%; margin: 6px 0 10px; min-height: 140px; }
-#newSavedExhibitionSelect option { padding: 6px 8px; }
+.exhibition-history-list { max-height: min(52vh, 380px); overflow-y: auto; margin-bottom: 10px; border-top: 1px solid #48525a; }
+.exhibition-history-item {
+    display: block; width: 100%; padding: 10px 8px; text-align: left; border: 0; border-bottom: 1px solid #48525a;
+    border-radius: 0; background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.exhibition-history-item:hover:not(:disabled) { background: #2b343a; }
+.exhibition-history-item:focus-visible { outline: 1px solid #a8b7c0; outline-offset: -2px; }
+.exhibition-history-item:disabled { opacity: .55; cursor: wait; }
+.exhibition-history-title { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.exhibition-history-meta, .exhibition-history-empty { display: block; margin-top: 4px; font-size: 11px; color: #aab5bc; }
 #openSavedExhibitionPanel { margin-bottom: 12px; }
 .artwork-outline-controls { margin-bottom: 5px; }
 #artworkOutlinePreview {
@@ -583,6 +611,18 @@ body > header .brand-wordmark { font-family: var(--cc-wordmark-font) !important;
     border-left: 1px solid var(--cc-brand-line);
 }
 .account-controls { color: #cfbfc0; }
+.current-exhibition-name[aria-disabled="false"] {
+    box-sizing: border-box;
+    padding: 3px 6px;
+    border: 1px solid #79585e66;
+    background: #ffffff07;
+    cursor: text;
+}
+body > header .exhibition-title-editor {
+    box-sizing: border-box; padding: 3px 6px; border: 1px solid #8c666c; border-radius: 0 !important;
+    background: #342328 !important; color: #eee4e5 !important; border-color: #8c666c !important;
+    font: inherit; font-size: 12px; outline: none;
+}
 .account-controls button { border-color: var(--cc-brand-line); color: var(--cc-brand-text); }
 .account-controls button:hover { border-color: #a78489; }
 

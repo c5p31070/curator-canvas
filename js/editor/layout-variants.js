@@ -15,6 +15,41 @@ function extractVariantLayout(state) {
     return JSON.parse(JSON.stringify(layout));
 }
 
+// 図面・縮尺・固定設備を残し、配置案に引き継ぐ配置物だけを選別します。
+function createVariantLayout(state, mode = 'all') {
+    const layout = extractVariantLayout(state);
+    if (mode === 'all') return layout;
+    if (!['walls', 'empty'].includes(mode)) throw new Error('不明な複製範囲です。');
+    const filterPlan = raw => {
+        if (!raw) return raw;
+        const plan = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        plan.objects = (plan.objects || []).filter(object =>
+            !(object.isLightObject && object.lightKind === 'spot') &&
+            (object.isFixture || object.isWallOutline || object.isLightRail ||
+                (object.isLightObject && object.lightKind === 'fixed') ||
+                (mode === 'walls' && object.isMovableWall)))
+            .map(object => {
+                // 固定照明の位置は共通設備、点灯状態は案ごとの設定です。
+                if (object.isLightRail || (object.isLightObject && object.lightKind === 'fixed')) object.lightOn = true;
+                return object;
+            });
+        return typeof raw === 'string' ? JSON.stringify(plan) : plan;
+    };
+    Object.values(layout.floorPlanData || {}).forEach(floor => { floor.json = filterPlan(floor.json); });
+    layout.floorPlanJsonData = layout.floorPlanData?.[layout.selectedFloorId]?.json
+        ?? filterPlan(layout.floorPlanJsonData);
+    layout.wallPlanJsonData = Object.fromEntries(Object.entries(layout.wallPlanJsonData || {})
+        .filter(([, wall]) => mode === 'walls' || !wall.movableWallId)
+        .map(([id, wall]) => {
+            delete wall.wallExhibition;
+            wall.json = filterPlan(wall.json);
+            return [id, wall];
+        }));
+    layout.currentViewMode = 'floor';
+    layout.selectedWallInfo = { id: '', title: '', widthCm: 0, heightCm: 0 };
+    return layout;
+}
+
 window.getLayoutVariantsData = state => {
     const current = layoutVariants.find(variant => variant.id === selectedLayoutVariantId);
     if (current) current.layout = extractVariantLayout(state);
@@ -64,7 +99,7 @@ function refreshLayoutVariants() {
         layoutVariants.forEach(variant => {
             const option = document.createElement('option');
             option.value = variant.id;
-            option.textContent = variant.name;
+            option.textContent = variant.name + (variant.id === selectedLayoutVariantId ? '（表示中）' : '');
             select.appendChild(option);
         });
         select.value = selectedLayoutVariantId;
@@ -73,7 +108,9 @@ function refreshLayoutVariants() {
     const readOnly = window.CURATOR_ROLE === 'viewer';
     const save = document.getElementById('btnSaveLayoutVariant');
     const remove = document.getElementById('btnDeleteLayoutVariant');
+    const rename = document.getElementById('btnRenameLayoutVariant');
     if (save) save.disabled = readOnly || isChangingLayoutVariant;
+    if (rename) rename.disabled = readOnly || isChangingLayoutVariant;
     if (remove) remove.disabled = readOnly || isChangingLayoutVariant || layoutVariants.length < 2;
 }
 
@@ -89,8 +126,9 @@ async function applyVariantLayout(variant, sharedState) {
         selectedLayoutVariantId
     };
     isUndoRedoOperation = true;
-    await new Promise(resolve => applyStateData(JSON.stringify(state), resolve));
+    const loaded = await applyStateData(JSON.stringify(state));
     isUndoRedoOperation = false;
+    if (!loaded) throw new Error('配置案の図面を読み込めませんでした。');
     window.applyCuratorRoleRestrictions?.();
 }
 
@@ -130,7 +168,7 @@ function canSaveLayoutVariant() {
     return true;
 }
 
-async function saveNewLayoutVariant() {
+async function saveNewLayoutVariant(mode = 'all') {
     if (!canSaveLayoutVariant()) return;
     const nameInput = document.getElementById('newLayoutVariantName');
     const name = (nameInput?.value || '').trim() || nextLayoutVariantName();
@@ -142,16 +180,25 @@ async function saveNewLayoutVariant() {
     refreshLayoutVariants();
     try {
         window.cancelDimensionDrawing?.();
+        window.cancelMovableWallDrawing?.();
         window.cancelLightingPlacement?.();
         window.flushPendingItemEditHistory?.();
         const state = JSON.parse(getSerializedCanvasData());
-        const variant = { id: crypto.randomUUID(), name, layout: extractVariantLayout(state) };
+        const variant = { id: crypto.randomUUID(), name, layout: createVariantLayout(state, mode) };
         layoutVariants.push(variant);
         selectedLayoutVariantId = variant.id;
+        try {
+            await applyVariantLayout(variant, state);
+        } catch (error) {
+            await applyStateData(JSON.stringify(state));
+            throw error;
+        }
         if (nameInput) nameInput.value = '';
         saveState();
         await saveExhibitionSnapshot();
+        return true;
     } finally {
+        isUndoRedoOperation = false;
         isChangingLayoutVariant = false;
         refreshLayoutVariants();
     }
@@ -181,8 +228,56 @@ async function deleteLayoutVariant() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    const dialog = document.getElementById('layoutVariantDialog');
+    const input = document.getElementById('newLayoutVariantName');
+    const status = document.getElementById('layoutVariantStatus');
+    let mode = 'copy', sourceId = '', submitting = false;
+    const open = action => {
+        if (!canSaveLayoutVariant()) return;
+        mode = action;
+        document.getElementById('layoutVariantCopyFields').hidden = action === 'rename';
+        document.getElementById('layoutVariantCopyMode').value = 'all';
+        sourceId = selectedLayoutVariantId;
+        input.value = action === 'rename'
+            ? layoutVariants.find(item => item.id === sourceId).name : nextLayoutVariantName();
+        document.getElementById('layoutVariantHeading').textContent = action === 'rename' ? '配置案の名前変更' : '配置案を追加';
+        document.getElementById('btnConfirmLayoutVariant').textContent = action === 'rename' ? '変更' : '追加';
+        status.textContent = '';
+        dialog.showModal();input.focus();input.select();
+    };
+    document.getElementById('layoutVariantForm')?.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (submitting || !canSaveLayoutVariant() || sourceId !== selectedLayoutVariantId) return;
+        const name = input.value.trim();
+        if (!name) { status.textContent = '配置案の名前を入力してください。';return; }
+        if (layoutVariants.some(item => item.name === name && (mode !== 'rename' || item.id !== sourceId))) {
+            status.textContent = '同じ名前の配置案があります。';return;
+        }
+        submitting = true;
+        const controls = [...dialog.querySelectorAll('button, input, select')];
+        controls.forEach(control => control.disabled = true);
+        try {
+            if (mode === 'rename') {
+                window.flushPendingItemEditHistory?.();
+                layoutVariants.find(item => item.id === sourceId).name = name;
+                saveState();
+                await saveExhibitionSnapshot();
+                refreshLayoutVariants();
+                dialog.close();
+            } else if (await saveNewLayoutVariant(document.getElementById('layoutVariantCopyMode').value)) dialog.close();
+        } catch (error) {
+            console.error('配置案の保存に失敗しました。', error);
+            status.textContent = '保存できませんでした。もう一度お試しください。';
+        } finally {
+            submitting = false;
+            controls.forEach(control => control.disabled = false);
+        }
+    });
+    dialog?.addEventListener('cancel', event => { if (submitting) event.preventDefault(); });
+    document.getElementById('btnCancelLayoutVariant')?.addEventListener('click', () => dialog.close());
     refreshLayoutVariants();
     document.getElementById('layoutVariants')?.addEventListener('change', event => switchLayoutVariant(event.target.value));
-    document.getElementById('btnSaveLayoutVariant')?.addEventListener('click', saveNewLayoutVariant);
+    document.getElementById('btnSaveLayoutVariant')?.addEventListener('click', () => open('copy'));
+    document.getElementById('btnRenameLayoutVariant')?.addEventListener('click', () => open('rename'));
     document.getElementById('btnDeleteLayoutVariant')?.addEventListener('click', deleteLayoutVariant);
 });

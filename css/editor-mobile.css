@@ -87,7 +87,7 @@
     #btnZoomFit { width: 32px; height: 32px; }
     .workspace-scale-bar { left: 6px; bottom: max(6px, env(safe-area-inset-bottom)); max-width: 38%; }
     .team-scale-notice { flex: 0 0 auto; max-height: 24vh; overflow: auto; }
-    #newExhibitionDialog, #artworkOutlineDialog, #perspectiveDialog {
+    #newExhibitionDialog, #saveExhibitionAsDialog, #artworkOutlineDialog, #perspectiveDialog {
         margin: auto;
         max-width: calc(100vw - 16px);
         max-height: calc(100vh - 16px);
@@ -104,7 +104,7 @@
     .perspective-navigation-help { flex-basis: 100%; order: 2; }
     #btnResetPerspectiveView { min-height: 40px; margin-left: auto; }
     #artworkOutlinePreview { max-height: 35vh; max-height: 35dvh; }
-    #newExhibitionDialog .btn, #artworkOutlineDialog .btn { min-height: 36px; }
+    #newExhibitionDialog .btn, #saveExhibitionAsDialog .btn, #artworkOutlineDialog .btn { min-height: 36px; }
 }
 
 @media (max-width: 900px) and (any-pointer: coarse), (max-width: 700px) {
@@ -142,5 +142,5 @@
 /* Prevent automatic input magnification on touch browsers. */
 @media (any-pointer: coarse) {
     .sidebar :is(input[type="text"], input[type="number"], input[type="email"], textarea, select),
-    #newExhibitionDialog :is(input, select), #artworkOutlineDialog :is(input, select) { font-size: 16px !important; }
+    #newExhibitionDialog :is(input, select), #saveExhibitionAsDialog input, #artworkOutlineDialog :is(input, select) { font-size: 16px !important; }
 }

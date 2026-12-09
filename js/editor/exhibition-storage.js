@@ -133,31 +133,41 @@ function refreshExhibitionList(fetchCloud = true) {
     window.refreshExhibitionDialogList?.();
 }
 
-async function saveExhibitionSnapshot() {
+async function saveExhibitionSnapshot(options = {}) {
     if (exhibitionWriteBusy) return;
     exhibitionWriteBusy = true;
     window.refreshExhibitionSaveUi?.();
-    try { return await persistExhibitionSnapshot(); }
+    try { return await persistExhibitionSnapshot(options); }
     finally { exhibitionWriteBusy = false; window.refreshExhibitionSaveUi?.(); }
 }
 
-async function persistExhibitionSnapshot() {
+async function persistExhibitionSnapshot(options = {}) {
     if (window.isDiagramReady && !window.isDiagramReady()) return alert('図面の読み込み完了後に保存してください。');
     if (window.CURATOR_ROLE === 'viewer') return alert('閲覧者は展覧会を保存できません。');
     if (window.refreshTeamFloorScale && !await window.refreshTeamFloorScale()) return;
-    const title = (document.getElementById('exhibitionTitle')?.value || '').trim();
+    const titleInput = document.getElementById('exhibitionTitle');
+    const draftTitle = (titleInput?.value || '').trim();
+    let title = (options.title ?? draftTitle).trim();
     if (!title) {
         alert('展覧会タイトルを入力してください。');
         return;
     }
     const source = getActiveExhibitionRecord();
-    const saveAs = !source || title !== source.title;
+    const saveAs = !source || options.saveAs === true;
     const records = window.CURATOR_TEAM ? cloudExhibitionCache : getSavedExhibitions();
+    if(options.saveAs === true && records.some(item=>item.title.trim()===title)) {
+        const base=title.replace(/（コピー(?:\d+)?）$/, '');
+        let number=1;
+        do {
+            const suffix=number===1 ? '（コピー）' : `（コピー${number}）`;
+            title=base.slice(0,120-suffix.length)+suffix;
+            number++;
+        } while(records.some(item=>item.title.trim()===title));
+    }
     if (records.some(item => item.title.trim() === title && (saveAs || item.id !== source?.id))) {
         alert('同じ名前の展覧会があります。別の名前を入力してください。');
         return;
     }
-    document.getElementById('exhibitionTitle').value = title;
     if (cloudExhibitionSaveTimer) {
         clearTimeout(cloudExhibitionSaveTimer);
         cloudExhibitionSaveTimer = null;
@@ -172,7 +182,9 @@ async function persistExhibitionSnapshot() {
             return;
         }
         const id = saveAs ? crypto.randomUUID() : source.id;
-        const snapshot = getSerializedCanvasData();
+        const state = JSON.parse(getSerializedCanvasData());
+        state.exhibitionTitle = title;
+        const snapshot = JSON.stringify(state);
         const record = {
             id,
             team_id: window.CURATOR_TEAM.id,
@@ -204,8 +216,10 @@ async function persistExhibitionSnapshot() {
         }
         record.updated_at = savedRecord.updated_at;
         selectedExhibitionId = id;
+        titleInput.value = title;
         cloudExhibitionConflict = false;
-        if (source && saveAs) window.rebaseExhibitionHistoryTitle?.(source.title, title);
+        if (source && source.title !== title) window.rebaseExhibitionHistoryTitle?.(source.title, title);
+        if (draftTitle && draftTitle !== source?.title && draftTitle !== title) window.rebaseExhibitionHistoryTitle?.(draftTitle, title);
         cloudExhibitionCache = [record, ...cloudExhibitionCache.filter(item => item.id !== id)];
         // 共有保存が成功していれば、端末側の容量不足で失敗扱いにしない。
         try { editorStorage.setItem(STORAGE_KEY, snapshot); }
@@ -217,7 +231,9 @@ async function persistExhibitionSnapshot() {
     }
     const exhibitions = getSavedExhibitions();
     const id = saveAs ? crypto.randomUUID() : source.id;
-    const snapshot = getSerializedCanvasData();
+    const state = JSON.parse(getSerializedCanvasData());
+    state.exhibitionTitle = title;
+    const snapshot = JSON.stringify(state);
     const next = { id, title, data: snapshot, updatedAt: new Date().toISOString() };
     const index = exhibitions.findIndex(item => item.id === id);
     if (index >= 0) exhibitions[index] = next;
@@ -226,7 +242,9 @@ async function persistExhibitionSnapshot() {
         editorStorage.setItem(EXHIBITIONS_KEY, JSON.stringify(exhibitions));
         editorStorage.setItem(STORAGE_KEY, snapshot);
         selectedExhibitionId = id;
-        if (source && saveAs) window.rebaseExhibitionHistoryTitle?.(source.title, title);
+        titleInput.value = title;
+        if (source && source.title !== title) window.rebaseExhibitionHistoryTitle?.(source.title, title);
+        if (draftTitle && draftTitle !== source?.title && draftTitle !== title) window.rebaseExhibitionHistoryTitle?.(draftTitle, title);
         refreshExhibitionList();
         const status = document.getElementById('saveStatus');
         if (status) status.innerText = saveAs ? `「${title}」を新しい展覧会として保存しました` : `「${title}」を保存しました`;

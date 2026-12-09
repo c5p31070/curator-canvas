@@ -81,24 +81,7 @@ function initializeNavigationUi() {
     window.CURATOR_AUTH_READY?.then(context => {
         if (context) refreshExhibitionList();
     });
-    const savedExhibitions = document.getElementById('savedExhibitions');
-    const btnLoadExhibition = document.getElementById('btnLoadExhibition');
     const btnDeleteExhibition = document.getElementById('btnDeleteExhibition');
-    if (savedExhibitions) {
-        savedExhibitions.addEventListener('change', e => {
-            window.refreshExhibitionSaveUi?.();
-        });
-    }
-    if (btnLoadExhibition) {
-        btnLoadExhibition.addEventListener('click', () => {
-            const id = savedExhibitions?.value;
-            if (!id) {
-                alert('呼び出す展覧会を選択してください。');
-                return;
-            }
-            loadExhibitionSnapshot(id);
-        });
-    }
     if (btnDeleteExhibition) {
         btnDeleteExhibition.addEventListener('click', deleteExhibitionSnapshot);
     }

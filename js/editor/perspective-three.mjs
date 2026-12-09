@@ -120,6 +120,21 @@ function shadowMaterial() {
     });
 }
 
+function numberTexture(number, markBottom, background = null) {
+    const surface=document.createElement('canvas');
+    surface.width=Math.round(String(number).length*.62*200);surface.height=200;
+    const ctx=surface.getContext('2d');
+    if(background){ctx.fillStyle=background;ctx.fillRect(0,0,surface.width,surface.height);}
+    ctx.font='500 160px "Segoe UI", "Helvetica Neue", Arial, sans-serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.strokeStyle='rgba(248,247,242,.9)';ctx.lineWidth=6;ctx.lineJoin='round';
+    ctx.strokeText(String(number),surface.width/2,94);
+    ctx.fillStyle='#20272b';ctx.fillText(String(number),surface.width/2,94);
+    if(markBottom)ctx.fillRect(surface.width*.15,176,surface.width*.7,4);
+    const texture=new THREE.CanvasTexture(surface);texture.colorSpace=THREE.SRGBColorSpace;
+    return texture;
+}
+
 export function buildPerspectiveScene(data) {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#17191b');
@@ -179,6 +194,25 @@ export function buildPerspectiveScene(data) {
             geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
         }
         addMesh(geometry, materials[kind], kind !== 'ink');
+    }
+    const numberMaterials=new Map();
+    for(const label of data.numberLabels || []) {
+        if(!/^\d{1,6}$/.test(String(label.number)))continue;
+        const key=`${label.number}:${Boolean(label.markBottom)}`;
+        let material=numberMaterials.get(key);
+        if(!material){
+            const texture=remember(numberTexture(label.number,label.markBottom));
+            material=remember(new THREE.MeshBasicMaterial({map:texture,transparent:true,alphaTest:.01,
+                side:THREE.DoubleSide,depthWrite:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+            numberMaterials.set(key,material);
+        }
+        const c=label.b.map((value,i)=>value+label.d[i]-label.a[i]);
+        const geometry=new THREE.BufferGeometry();
+        geometry.setAttribute('position',new THREE.Float32BufferAttribute(
+            [label.a,label.b,c,label.a,c,label.d].flatMap(point=>point.map(value=>value*CM)),3));
+        geometry.setAttribute('uv',new THREE.Float32BufferAttribute([0,1,1,1,1,0,0,1,1,0,0,0],2));
+        geometry.computeVertexNormals();
+        const mesh=addMesh(geometry,material,false);mesh.renderOrder=3;
     }
     // 床と壁の接地影は、実際のライトの影に薄く重ねます。
     if (data.shadows.length) {
@@ -258,17 +292,10 @@ export function buildPerspectiveScene(data) {
     }
     for (const label of data.sculptureLabels) {
         if (!/^\d{1,6}$/.test(String(label.number ?? ''))) continue;
-        const surface = document.createElement('canvas');
-        surface.width = Math.max(108, String(label.number).length * 36 + 36); surface.height = 96;
-        const ctx = surface.getContext('2d');
-        ctx.fillStyle = '#e6e3d9'; ctx.fillRect(0, 0, surface.width, surface.height);
-        ctx.fillStyle = '#20272b'; ctx.font = '52px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(String(label.number), surface.width / 2, 44);
-        ctx.fillRect(12, 79, surface.width - 24, 3);
-        const texture = remember(new THREE.CanvasTexture(surface)); texture.colorSpace = THREE.SRGBColorSpace;
+        const texture = remember(numberTexture(label.number,true,'#e6e3d9'));
         const material = remember(new THREE.SpriteMaterial({ map: texture, depthTest: true, depthWrite: false, toneMapped: false }));
         const sprite = new THREE.Sprite(material); sprite.center.set(.5, 0); sprite.renderOrder = 3;
-        scene.add(sprite); sprites.push({ sprite, label, aspect: surface.width / surface.height });
+        scene.add(sprite); sprites.push({ sprite, label, aspect: texture.image.width / texture.image.height });
     }
     return {
         scene, camera, sprites, shadowLights, resources,

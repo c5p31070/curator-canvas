@@ -1,7 +1,5 @@
-// 新規展覧会の作成、保存欄の表示、名前を付けて保存、展覧会名の変更を処理します。
-// Saving under a different title creates a copy; renaming changes only record metadata.
+// 展覧会名の編集・上書き保存、別名保存、新規作成と配置図履歴の操作を管理します。
 function refreshExhibitionSaveUi() {
-    const record = getActiveExhibitionRecord();
     const readOnly = window.CURATOR_ROLE === 'viewer';
     const input = document.getElementById('exhibitionTitle');
     const save = document.getElementById('btnSaveData');
@@ -10,27 +8,23 @@ function refreshExhibitionSaveUi() {
     if (headerName) {
         headerName.textContent = `【${VENUE_NAMES[activeVenueId]}】${draftName || '名称未設定'}`;
         headerName.title = headerName.textContent;
+        const editable = !readOnly && !exhibitionWriteBusy && Boolean(getActiveExhibitionRecord());
+        headerName.setAttribute('aria-disabled',String(!editable));
+        headerName.tabIndex=editable ? 0 : -1;
     }
+    const titleEditor=document.getElementById('currentExhibitionTitleEditor');
+    if(titleEditor)titleEditor.disabled=exhibitionWriteBusy || readOnly;
     if (input) input.disabled = exhibitionWriteBusy || readOnly;
     if (save) {
-        save.textContent = record && draftName && draftName !== record.title ? '名前を付けて保存' : '展覧会を保存';
+        save.textContent = '展覧会を保存';
         save.disabled = exhibitionWriteBusy || readOnly;
     }
-    const rename = document.getElementById('renameExhibitionTitle');
-    if (rename) {
-        if (rename.dataset.sourceId !== (record?.id || '') || rename.dataset.sourceTitle !== (record?.title || '')) {
-            rename.value = record?.title || '';
-            rename.dataset.sourceId = record?.id || '';
-            rename.dataset.sourceTitle = record?.title || '';
-        }
-        rename.disabled = exhibitionWriteBusy || readOnly || !record;
-    }
-    const renameButton = document.getElementById('btnRenameExhibition');
-    if (renameButton) renameButton.disabled = exhibitionWriteBusy || readOnly || !record;
+    const saveAs = document.getElementById('btnSaveExhibitionAs');
+    if (saveAs) saveAs.disabled = exhibitionWriteBusy || readOnly;
     const list = document.getElementById('savedExhibitions');
     if (list) list.disabled = exhibitionWriteBusy;
-    const load = document.getElementById('btnLoadExhibition');
-    if (load) load.disabled = exhibitionWriteBusy || !list?.value;
+    const history = document.getElementById('btnExhibitionHistory');
+    if (history) history.disabled = exhibitionWriteBusy;
     const remove = document.getElementById('btnDeleteExhibition');
     if (remove) remove.disabled = exhibitionWriteBusy || readOnly || !list?.value;
 }
@@ -46,71 +40,98 @@ window.rebaseExhibitionHistoryTitle = (oldTitle, title) => {
     redoStack = redoStack.map(update);
 };
 
-async function renameCurrentExhibition() {
-    if (exhibitionWriteBusy || window.CURATOR_ROLE === 'viewer') return;
-    const record = getActiveExhibitionRecord();
-    if (!record) return alert('名前を編集する展覧会を開いてください。');
-    const title = (document.getElementById('renameExhibitionTitle')?.value || '').trim();
-    if (!title) return alert('新しい展覧会名を入力してください。');
-    if (title === record.title) return;
-    const records = window.CURATOR_TEAM ? cloudExhibitionCache : getSavedExhibitions();
-    if (records.some(item => item.id !== record.id && item.title.trim() === title)) {
-        return alert('同じ名前の展覧会があります。別の名前を入力してください。');
-    }
-    if (window.CURATOR_TEAM && (!canEditSharedExhibitions() || cloudExhibitionConflict)) {
-        return alert('編集権限と最新の展覧会データを確認してください。');
-    }
-    exhibitionWriteBusy = true;
-    if (cloudExhibitionSaveTimer) { clearTimeout(cloudExhibitionSaveTimer); cloudExhibitionSaveTimer = null; }
-    refreshExhibitionSaveUi();
-    try {
-        const oldTitle = record.title;
-        const data = typeof record.data === 'string' ? JSON.parse(record.data) : JSON.parse(JSON.stringify(record.data));
-        data.exhibitionTitle = title;
-        const updatedAt = new Date().toISOString();
-        if (window.CURATOR_TEAM) {
-            const { data: updated, error } = await window.curatorSupabase.from('exhibitions').update({
-                title, data, updated_by: window.CURATOR_USER.id, updated_at: updatedAt
-            }).eq('id', record.id).eq('team_id', window.CURATOR_TEAM.id)
-                .eq('updated_at', record.updated_at).select('id, updated_at').maybeSingle();
-            if (error) throw error;
-            if (!updated) {
-                cloudExhibitionConflict = true;
-                return alert('他のメンバーが先に更新しました。最新の展覧会を読み込んでください。');
-            }
-            Object.assign(record, { title, data, updated_at: updated.updated_at });
-        } else {
-            const renamed = records.find(item => item.id === record.id);
-            Object.assign(renamed, { title, data: typeof record.data === 'string' ? JSON.stringify(data) : data, updatedAt });
-            editorStorage.setItem(EXHIBITIONS_KEY, JSON.stringify(records));
-        }
-        const draft = document.getElementById('exhibitionTitle');
-        if (draft?.value.trim() === oldTitle) draft.value = title;
-        window.rebaseExhibitionHistoryTitle(oldTitle, title);
-        editorStorage.setItem(STORAGE_KEY, getSerializedCanvasData());
-        refreshExhibitionList(false);
-        const status = document.getElementById('saveStatus');
-        if (status) status.textContent = `「${oldTitle}」を「${title}」に変更しました`;
-    } catch (error) {
-        console.error('展覧会名の変更に失敗しました:', error);
-        alert('展覧会名を変更できませんでした。保存先とネットワークを確認してください。');
-    } finally {
-        exhibitionWriteBusy = false;
-        refreshExhibitionSaveUi();
-    }
-}
-
 document.addEventListener('DOMContentLoaded', () => {
-    document.getElementById('btnRenameExhibition')?.addEventListener('click', renameCurrentExhibition);
+    const headerName=document.getElementById('currentExhibitionName');
+    const titleEditor=document.getElementById('currentExhibitionTitleEditor');
+    let editingTitle=false,titleSourceId='',titleCommit=null;
+    const closeTitleEditor=()=>{
+        editingTitle=false;titleSourceId='';titleEditor.hidden=true;headerName.hidden=false;
+        titleEditor.setCustomValidity('');refreshExhibitionSaveUi();
+    };
+    const editTitle=()=>{
+        const record=getActiveExhibitionRecord();
+        if(editingTitle || !record || exhibitionWriteBusy || isTransitioning || isUndoRedoOperation ||
+            window.CURATOR_ROLE==='viewer' || window.isCombinedPdfBusy || window.isLayoutVariantBusy?.())return;
+        window.flushPendingItemEditHistory?.();
+        editingTitle=true;titleSourceId=record.id;
+        titleEditor.value=document.getElementById('exhibitionTitle').value;
+        titleEditor.hidden=false;headerName.hidden=true;titleEditor.focus();titleEditor.select();
+    };
+    window.isExhibitionTitleEditing=()=>editingTitle;
+    window.commitExhibitionTitleEdit=()=>{
+        if(!editingTitle)return Promise.resolve(true);
+        if(titleCommit)return titleCommit;
+        const title=titleEditor.value.trim();
+        if(!title){titleEditor.setCustomValidity('展覧会名を入力してください。');titleEditor.reportValidity();return Promise.resolve(false);}
+        if(titleSourceId!==selectedExhibitionId){closeTitleEditor();return Promise.resolve(false);}
+        if(title===document.getElementById('exhibitionTitle').value.trim()){closeTitleEditor();return Promise.resolve(true);}
+        // 非同期処理前にPromiseを保持し、blurとEnterで二重保存しない。
+        titleCommit=Promise.resolve().then(async()=>{
+            try {
+                const saved=await saveExhibitionSnapshot({title});
+                if(saved){closeTitleEditor();return true;}
+                titleEditor.focus();return false;
+            } catch(error){
+                console.error('展覧会名を変更できませんでした:',error);
+                alert('展覧会名を変更できませんでした。通信状態を確認してください。');
+                titleEditor.focus();return false;
+            }
+        }).finally(()=>{titleCommit=null;});
+        return titleCommit;
+    };
+    headerName.addEventListener('dblclick',editTitle);
+    headerName.addEventListener('keydown',event=>{
+        if(!event.isComposing && ['Enter','F2'].includes(event.key)){event.preventDefault();editTitle();}
+    });
+    titleEditor.addEventListener('input',()=>titleEditor.setCustomValidity(''));
+    titleEditor.addEventListener('keydown',event=>{
+        event.stopPropagation();
+        if(event.isComposing || event.keyCode===229)return;
+        if(event.key==='Enter'){event.preventDefault();window.commitExhibitionTitleEdit();}
+        if(event.key==='Escape' && !titleCommit){event.preventDefault();closeTitleEditor();}
+    });
+    titleEditor.addEventListener('blur',()=>{if(editingTitle)window.commitExhibitionTitleEdit();});
+    const copyDialog=document.getElementById('saveExhibitionAsDialog');
+    const copyTitle=document.getElementById('saveExhibitionAsTitle');
+    const copyStatus=document.getElementById('saveExhibitionAsStatus');
+    const copyConfirm=document.getElementById('btnConfirmSaveExhibitionAs');
+    const copyCancel=document.getElementById('btnCancelSaveExhibitionAs');
+    let copyBusy=false;
+    document.getElementById('btnSaveExhibitionAs').addEventListener('click',async()=>{
+        if(editingTitle && !await window.commitExhibitionTitleEdit())return;
+        if(exhibitionWriteBusy || isTransitioning || isUndoRedoOperation || window.CURATOR_ROLE==='viewer' ||
+            window.isCombinedPdfBusy || window.isLayoutVariantBusy?.() || !window.isDiagramReady?.() || copyDialog.open)return;
+        window.flushPendingItemEditHistory?.();
+        const title=document.getElementById('exhibitionTitle').value.trim() || '展覧会';
+        copyTitle.value=title;
+        copyStatus.textContent='';copyDialog.showModal();copyTitle.focus();copyTitle.select();
+    });
+    copyCancel.addEventListener('click',()=>{if(!copyBusy)copyDialog.close();});
+    copyDialog.addEventListener('cancel',event=>{if(copyBusy)event.preventDefault();});
+    document.getElementById('saveExhibitionAsForm').addEventListener('submit',async event=>{
+        event.preventDefault();
+        const title=copyTitle.value.trim();
+        if(copyBusy || exhibitionWriteBusy || !title || window.CURATOR_ROLE==='viewer')return;
+        copyBusy=true;copyConfirm.disabled=copyCancel.disabled=copyTitle.disabled=true;
+        copyStatus.textContent='別の展覧会として保存しています…';
+        try {
+            if(await saveExhibitionSnapshot({saveAs:true,title}))copyDialog.close();
+            else copyStatus.textContent='別名保存できませんでした。名前の重複や通信状態を確認してください。';
+        } catch(error){
+            console.error('別名保存に失敗しました:',error);
+            copyStatus.textContent='別名保存できませんでした。通信状態を確認してください。';
+        } finally {
+            copyBusy=false;copyConfirm.disabled=copyCancel.disabled=copyTitle.disabled=false;
+        }
+    });
     const dialog = document.getElementById('newExhibitionDialog');
     const form = document.getElementById('newExhibitionForm');
     const status = document.getElementById('newExhibitionStatus');
     const create = document.getElementById('btnCreateExhibition');
     const venueSelect = document.getElementById('newExhibitionVenue');
     const nameInput = document.getElementById('newExhibitionName');
-    const savedSelect = document.getElementById('newSavedExhibitionSelect');
+    const historyList = document.getElementById('exhibitionHistoryList');
     const openSaved = document.getElementById('btnOpenSavedFromNew');
-    const loadSaved = document.getElementById('btnLoadSavedFromDialog');
     const retrySaved = document.getElementById('btnRefreshSavedFromDialog');
     const cancel = document.getElementById('btnCancelNewExhibition');
     let savedMode = false, dialogBusy = false, listLoading = false, listRequest = 0;
@@ -119,8 +140,8 @@ document.addEventListener('DOMContentLoaded', () => {
         create.disabled = dialogBusy || savedMode || window.CURATOR_ROLE === 'viewer';
         nameInput.disabled = venueSelect.disabled = dialogBusy || savedMode;
         openSaved.disabled = cancel.disabled = dialogBusy;
-        savedSelect.disabled = dialogBusy || listLoading;
-        loadSaved.disabled = dialogBusy || listLoading || !savedSelect.value;
+        historyList.setAttribute('aria-busy',String(dialogBusy || listLoading));
+        historyList.querySelectorAll('button').forEach(button=>{button.disabled=dialogBusy || listLoading;});
         retrySaved.disabled = dialogBusy || listLoading;
     };
     const setDialogMode = saved => {
@@ -129,24 +150,35 @@ document.addEventListener('DOMContentLoaded', () => {
         listLoading = false;
         document.getElementById('newExhibitionFields').hidden = saved;
         document.getElementById('openSavedExhibitionPanel').hidden = !saved;
-        document.getElementById('newExhibitionHeading').textContent = saved ? '展覧会を開く' : '新規展覧会';
-        openSaved.textContent = saved ? '新規作成に戻る' : '保存済みを開く';
+        document.getElementById('newExhibitionHeading').textContent = saved ? '配置図履歴' : '新規展覧会';
+        openSaved.textContent = saved ? '新規作成に戻る' : '配置図履歴';
         openSaved.hidden = window.CURATOR_ROLE === 'viewer';
         openSaved.setAttribute('aria-expanded', String(saved));
         status.textContent = '';
         updateDialogControls();
     };
     window.refreshExhibitionDialogList = () => {
-        const previous = savedSelect.value;
         const records = [...(window.CURATOR_SUPABASE_CONFIG ? cloudExhibitionCache : getSavedExhibitions())]
             .sort((a, b) => (b.updated_at || b.updatedAt || '').localeCompare(a.updated_at || a.updatedAt || ''));
-        savedSelect.replaceChildren(new Option(records.length ? '開く展覧会を選択' : '保存済みの展覧会はありません', ''));
+        historyList.replaceChildren();
+        if(!records.length){
+            const empty=document.createElement('p');empty.className='exhibition-history-empty';
+            empty.textContent='保存済みの配置図はありません。';historyList.appendChild(empty);
+        }
         for (const record of records) {
             let data = record.data;
             if (typeof data === 'string') { try { data = JSON.parse(data); } catch { data = null; } }
-            savedSelect.add(new Option(`【${VENUE_NAMES[venueOf(data)]}】${record.title || '名称未設定'}`, record.id));
+            const button=document.createElement('button');button.type='button';button.className='exhibition-history-item';
+            button.dataset.exhibitionId=record.id;
+            const title=document.createElement('span');title.className='exhibition-history-title';
+            title.textContent=record.title || '名称未設定';
+            const meta=document.createElement('span');meta.className='exhibition-history-meta';
+            const date=new Date(record.updated_at || record.updatedAt || '');
+            meta.textContent=VENUE_NAMES[venueOf(data)] + (Number.isNaN(date.getTime()) ? '' : ' · '+date.toLocaleString('ja-JP',{
+                year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}))
+                + (record.id===selectedExhibitionId ? ' · 開いています' : '');
+            button.appendChild(title);button.appendChild(meta);historyList.appendChild(button);
         }
-        if (records.some(record => record.id === previous)) savedSelect.value = previous;
         updateDialogControls();
     };
     const fetchDialogList = async () => {
@@ -160,7 +192,8 @@ document.addEventListener('DOMContentLoaded', () => {
         window.refreshExhibitionDialogList();
         status.textContent = loaded ? '' : '共有展覧会を取得できませんでした。通信状態を確認し、再読み込みしてください。';
     };
-    window.openNewExhibitionDialog = () => {
+    window.openNewExhibitionDialog = async (mode = 'new') => {
+        if(editingTitle && !await window.commitExhibitionTitleEdit())return;
         if (!window.isDiagramReady?.() || isTransitioning ||
             isUndoRedoOperation || exhibitionWriteBusy || window.isCombinedPdfBusy || window.isLayoutVariantBusy?.() || dialog.open) return;
         window.cancelDimensionDrawing?.();
@@ -168,10 +201,12 @@ document.addEventListener('DOMContentLoaded', () => {
         window.cancelPerspectivePick?.();
         window.cancelMovableWallDrawing?.();
         form.reset();
-        setDialogMode(window.CURATOR_ROLE === 'viewer');
+        setDialogMode(mode === 'history' || window.CURATOR_ROLE === 'viewer');
         dialog.showModal();
         if (savedMode) fetchDialogList();
     };
+    window.openExhibitionHistoryDialog = () => window.openNewExhibitionDialog('history');
+    document.getElementById('btnExhibitionHistory').addEventListener('click',window.openExhibitionHistoryDialog);
     document.getElementById('btnNewExhibition').addEventListener('click', window.openNewExhibitionDialog);
     cancel.addEventListener('click', () => { if (!dialogBusy) dialog.close(); });
     openSaved.addEventListener('click', () => {
@@ -181,14 +216,24 @@ document.addEventListener('DOMContentLoaded', () => {
         else nameInput.focus();
     });
     retrySaved.addEventListener('click', fetchDialogList);
-    savedSelect.addEventListener('change', updateDialogControls);
-    loadSaved.addEventListener('click', async () => {
-        if (loadSaved.disabled || !savedMode) return;
+    historyList.addEventListener('click', async event => {
+        const button=event.target.closest('[data-exhibition-id]');
+        if (!button || !historyList.contains(button) || button.disabled || dialogBusy || listLoading || !savedMode) return;
         dialogBusy = true;
         updateDialogControls();
         status.textContent = '展覧会を開いています…';
         try {
-            const loaded = await loadExhibitionSnapshot(savedSelect.value);
+            window.flushPendingItemEditHistory?.();
+            const active=getActiveExhibitionRecord();
+            if(cloudExhibitionSaveTimer && active && canEditSharedExhibitions() &&
+                document.getElementById('exhibitionTitle').value.trim()===active.title.trim()) {
+                status.textContent='現在の配置図を保存しています…';
+                if(!await saveExhibitionSnapshot()) {
+                    status.textContent='現在の配置図を保存できませんでした。通信状態を確認して再度お試しください。';
+                    return;
+                }
+            }
+            const loaded = await loadExhibitionSnapshot(button.dataset.exhibitionId);
             if (loaded) dialog.close();
             else status.textContent = '展覧会を開けませんでした。通信状態を確認して再度お試しください。';
         } finally {

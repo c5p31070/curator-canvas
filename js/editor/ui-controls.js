@@ -1,19 +1,6 @@
 // 展覧会名・縮尺測定・描画設定などの入力欄と操作ボタンを初期化します。
 function initializeCanvasControlsUi() {
     // ----------------------------------------------------
-    // 展覧会タイトル
-    // ----------------------------------------------------
-
-    const titleInput = document.getElementById("exhibitionTitle");
-
-    if (titleInput) {
-        titleInput.addEventListener("input", () => {
-            saveState();
-            window.refreshExhibitionSaveUi?.();
-        });
-    }
-
-    // ----------------------------------------------------
     // 回転
     // ----------------------------------------------------
 

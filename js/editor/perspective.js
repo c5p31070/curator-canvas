@@ -495,26 +495,18 @@
         caseMetal: [.48, .51, .52], glass: [.64, .78, .82], ink: [.055, .06, .065],
         wallExhibition: [.59, .54, .45]
     };
-    const digits = ['012345', '12', '01643', '01236', '5612', '05623', '056234', '012', '0123456', '012356'];
-    const segments = [[1,0,5,1],[5,1,6,4],[5,5,6,8],[1,8,5,9],[0,5,1,8],[0,1,1,4],[1,4,5,5]];
     function numberOnFace(out, number, a, b, d, markBottom = false) {
         const value = String(number ?? '');
         if (!/^\d{1,6}$/.test(value)) return;
         const p = (u, v) => a.map((coordinate, i) => coordinate + (b[i] - coordinate) * u + (d[i] - coordinate) * v);
-        const unit = Math.min(.07, .74 / (value.length * 7));
-        const left = (.999 - (value.length * 7 - 1) * unit) / 2;
-        [...value].forEach((digit, i) => {
-            for (const segment of digits[Number(digit)]) {
-                const [x1, y1, x2, y2] = segments[Number(segment)];
-                const u = x => left + (i * 7 + x) * unit;
-                const v = y => .25 + y / 18;
-                quad(out, p(u(x1), v(y1)), p(u(x2), v(y1)), p(u(x2), v(y2)), p(u(x1), v(y2)), colors.ink);
-            }
-        });
-        if (markBottom) {
-            const right = left + (value.length * 7 - 1) * unit;
-            quad(out, p(left,.81), p(right,.81), p(right,.84), p(left,.84), colors.ink);
-        }
+        const width = Math.hypot(...subtract(b,a)), height = Math.hypot(...subtract(d,a));
+        if (!(width > 0 && height > 0)) return;
+        const aspect = value.length * .62;
+        const labelHeight = Math.min(height*.8,width*.82/aspect);
+        const u = labelHeight*aspect/(2*width), v = labelHeight/(2*height);
+        // 文字はThree.js側で通常のフォントを使い、同じ面の上に貼る。
+        (out.numberLabels ||= []).push({number:value,markBottom,
+            a:p(.5-u,.5-v),b:p(.5+u,.5-v),d:p(.5-u,.5+v)});
     }
 
     function addDisplayCase(vertices, glass, points, height, number) {
@@ -1022,6 +1014,7 @@
             $('perspectiveDialog').showModal();
             openedDialog = true;
             const scene = await renderPerspective({ vertices, shadows, spots, glass, sculptureLabels, artworkImages,
+                numberLabels: vertices.numberLabels || [],
                 colors: { ...colors }, wallColor: perspectiveAppearance.wallColor, venueId: activeVenueId,
                 widthCm: w, depthCm: h, ceilingCm: ceiling,
                 fixedLights: objects.filter(object => object.isLightObject && object.lightKind === 'fixed').map(light => {
