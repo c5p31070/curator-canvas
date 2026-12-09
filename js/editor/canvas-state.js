@@ -8,6 +8,7 @@ function getCustomProperties() {
         'isMovableWall', 'movableWallId', 'movableWallName', 'movableWallNumber', 'movableFloorId', 'movableFrontId', 'movableBackId',
         'movableWallSlotId',
         'movableWallLengthAnchor',
+        'movableWallColor',
         'movableLeftId', 'movableRightId',
         'isShapeObject',
         'shapeKind',

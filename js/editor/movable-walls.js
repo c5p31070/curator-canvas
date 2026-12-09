@@ -164,6 +164,14 @@
         const actions = document.getElementById('movableWallSelection');
         if (actions) actions.hidden = !selected;
         if (!selected) return;
+        const customColor = document.getElementById('movableWallCustomColor');
+        const colorInput = document.getElementById('movableWallColor');
+        if (customColor && colorInput) {
+            customColor.checked = validWallColor(selected.movableWallColor);
+            customColor.disabled = !canEdit();
+            colorInput.value = window.getMovableWallColor(selected);
+            colorInput.disabled = !canEdit() || !customColor.checked;
+        }
         document.getElementById('movableWallName').value = selected.movableWallName;
         document.getElementById('movableWallNumber').value = selected.movableWallNumber;
         document.getElementById('movableWallWidth').value = cmToMm(selected.cmWidth);
@@ -537,6 +545,14 @@
         canvas.on(event, ({ target }) => { if (target?.isMovableWall) window.refreshMovableWallSlots?.(); }));
     canvas.on('object:modified', event => { if (event.target?.isMovableWall) refreshPanel(event.target); });
     document.addEventListener('DOMContentLoaded', () => {
+        const updateColor = () => {
+            if (!selected || !canEdit() || isTransitioning || isUndoRedoOperation || !canvas.getObjects().includes(selected)) return;
+            if (document.getElementById('movableWallCustomColor').checked) selected.movableWallColor = document.getElementById('movableWallColor').value;
+            else delete selected.movableWallColor;
+            refreshPanel();saveState();
+        };
+        document.getElementById('movableWallCustomColor')?.addEventListener('change', updateColor);
+        document.getElementById('movableWallColor')?.addEventListener('change', updateColor);
         document.getElementById('btnRenumberMovableWall')?.addEventListener('click', renumberSelectedWall);
         window.refreshMovableWallVenueDefaults();
         // A display-only overlay keeps wall bounds, snapping and saved geometry intact.

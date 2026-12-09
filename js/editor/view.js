@@ -265,6 +265,7 @@ function updateWallTabs() {
     window.refreshVenuePresetList?.();
     window.refreshLightRailCopyControls?.();
     window.refreshPerspectiveControls?.();
+    window.refreshFloorWallColorControls?.();
     const strip = document.getElementById('wallTabs');
     const tabList = document.getElementById('wallTabList');
     const faceSelect = document.getElementById('wallFaceSelect');

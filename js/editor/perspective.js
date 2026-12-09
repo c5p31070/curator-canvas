@@ -807,6 +807,12 @@
             const floorId = selectedFloorId;
             const inCm = p => ({ x: p.x / scale, z: p.z / scale });
             const vertices = [];
+            const wallSurfaces = [];
+            const wallQuad = (a, b, c, d, color, hex) => {
+                const start = vertices.length;
+                quad(vertices, a, b, c, d, color);
+                if (hex) wallSurfaces.push({ start, end: vertices.length, color: hex });
+            };
             const shadows = [];
             const glass = [];
             const sculptureLabels = [];
@@ -847,14 +853,15 @@
                     return inCm({ x: p.x, z: p.y });
                 });
             };
-            const box = (points, height, color, faceIds = []) => {
+            const box = (points, height, color, faceIds = [], wallHex = null) => {
                 for (let i = 0; i < 4; i++) {
                     const a = points[i], b = points[(i + 1) % 4];
-                    const faceColor = wallPlanJsonData[faceIds[i]]?.wallExhibition && isArtworkTypeVisible('wall-exhibition') ? colors.wallExhibition : color;
-                    quad(vertices, pointAt(a, height), pointAt(b, height), pointAt(b, 0), pointAt(a, 0),
-                        i % 2 ? faceColor.map(value => value * .86) : faceColor);
+                    const exhibition = wallPlanJsonData[faceIds[i]]?.wallExhibition && isArtworkTypeVisible('wall-exhibition');
+                    const faceColor = exhibition ? colors.wallExhibition : color;
+                    wallQuad(pointAt(a, height), pointAt(b, height), pointAt(b, 0), pointAt(a, 0),
+                        i % 2 ? faceColor.map(value => value * .86) : faceColor, exhibition ? null : wallHex);
                 }
-                quad(vertices, ...points.map(p => pointAt(p, height)), color);
+                wallQuad(...points.map(p => pointAt(p, height)), color, wallHex);
             };
             for (const object of objects) {
                 if (!object.isMovableWall && !(object.isArtwork && !object.isFixture &&
@@ -872,7 +879,8 @@
                     ? [object.movableFrontId, object.movableRightId, object.movableBackId, object.movableLeftId] : [];
                 if (object.displayType !== 'sculpture') {
                     box(points, object.isMovableWall ? height : height * .6,
-                        object.isMovableWall ? colors.wall : colors.plinth, faceIds);
+                        object.isMovableWall ? window.perspectiveMovableWallMaterial(object) : colors.plinth, faceIds,
+                        object.isMovableWall ? window.getMovableWallColor(object) : null);
                 }
                 contactShadow(shadows, object.displayType === 'sculpture'
                     ? sculptureBasePoints(points, object.sculptureBaseShape) : points);
@@ -909,8 +917,9 @@
                     if (!position) { missingWalls++; continue; }
                     const a = inCm(position.start), b = inCm(position.end);
                     ends = anchors[id].faceSide === -1 ? [b, a] : [a, b];
-                    quad(vertices, pointAt(a, height), pointAt(b, height), pointAt(b, 0), pointAt(a, 0),
-                        wall.wallExhibition && isArtworkTypeVisible('wall-exhibition') ? colors.wallExhibition : colors.wall);
+                    const exhibition = wall.wallExhibition && isArtworkTypeVisible('wall-exhibition');
+                    wallQuad(pointAt(a, height), pointAt(b, height), pointAt(b, 0), pointAt(a, 0),
+                        exhibition ? colors.wallExhibition : colors.wall, exhibition ? null : window.getFloorWallColor(floorId));
                     const direction = unit(a, b);
                     const edge = (point, side) => ({ x: point.x - direction.z * side, z: point.z + direction.x * side });
                     contactShadow(shadows, [edge(a, -1), edge(b, -1), edge(b, 1), edge(a, 1)], 12);
@@ -1015,7 +1024,7 @@
             openedDialog = true;
             const scene = await renderPerspective({ vertices, shadows, spots, glass, sculptureLabels, artworkImages,
                 numberLabels: vertices.numberLabels || [],
-                colors: { ...colors }, wallColor: perspectiveAppearance.wallColor, venueId: activeVenueId,
+                colors: { ...colors }, wallColor: window.getFloorWallColor(floorId), wallSurfaces, venueId: activeVenueId,
                 widthCm: w, depthCm: h, ceilingCm: ceiling,
                 fixedLights: objects.filter(object => object.isLightObject && object.lightKind === 'fixed').map(light => {
                     const point = light.getCenterPoint();

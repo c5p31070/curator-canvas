@@ -421,6 +421,13 @@
             <!-- 展示品追加セクション -->
             <div class="panel-section tool-panel" data-tool-panel="movable-walls">
                 <h2>移動壁</h2>
+                <div class="drawing-subsection">
+                    <h3>階ごとの壁色（パース）</h3>
+                    <div class="form-row">
+                        <div class="form-group"><label for="wallColorFloor">階</label><select id="wallColorFloor" class="form-control"></select></div>
+                        <div class="form-group"><label for="floorWallColor">壁の色</label><input id="floorWallColor" class="form-control-color" type="color" value="#eeeae4"></div>
+                    </div>
+                </div>
                 <label class="lighting-visibility"><input id="movableWallFaceVisibility" type="checkbox" checked>前面・裏面を表示</label>
                 <div class="form-group">
                     <label for="movableWallName">名前（自動）</label>
@@ -448,6 +455,10 @@
                 </div>
                 <div id="movableWallSelection" class="drawing-subsection" hidden>
                     <h3>選択中の移動壁</h3>
+                    <div class="form-group">
+                        <label class="lighting-visibility"><input id="movableWallCustomColor" type="checkbox">この壁の色を指定</label>
+                        <input id="movableWallColor" class="form-control-color" type="color" value="#eeeae4" aria-label="選択中の移動壁の色" disabled>
+                    </div>
                     <div class="form-group" data-tooltip="使用中の番号を指定すると、その壁と番号を入れ替えます。">
                         <label for="movableWallNumber">壁番号</label>
                         <div class="movable-wall-number-control">
@@ -881,7 +892,6 @@
             </section>
             <section class="panel-section tool-panel" data-tool-panel="perspective">
                 <h2>パース</h2>
-                <div class="form-group"><label for="perspectiveWallColor">壁の色（この展覧会）</label><input id="perspectiveWallColor" class="form-control" type="color" value="#eeeae4"></div>
                 <div class="form-group">
                     <label for="perspectiveEyeHeight">視点の高さ (mm)</label>
                     <input id="perspectiveEyeHeight" class="form-control" type="number" min="500" max="2500" value="1600" step="10">

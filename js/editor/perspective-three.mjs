@@ -165,12 +165,20 @@ export function buildPerspectiveScene(data) {
         ink: remember(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false }))
     };
     const batches = new Map();
+    const wallTriangles = new Map();
+    for (const surface of data.wallSurfaces || []) {
+        if (!/^#[0-9a-f]{6}$/i.test(surface.color)) continue;
+        const kind = `wall:${surface.color.toLowerCase()}`;
+        if (!materials[kind]) materials[kind] = standard({ color: surface.color, vertexColors: false, roughness: .96 });
+        for (let offset = surface.start; offset < surface.end; offset += 30) wallTriangles.set(offset, kind);
+    }
     const palette = data.colors;
     for (let i = 0; i < data.vertices.length; i += 30) {
         const triangle = data.vertices.slice(i, i + 30);
         const color = triangle.slice(6, 9);
         let kind = 'ordinary';
-        if (sameColor(color, palette.floor) && [1, 11, 21].every(index => Math.abs(triangle[index]) < .01)) kind = 'floor';
+        if (wallTriangles.has(i)) kind = wallTriangles.get(i);
+        else if (sameColor(color, palette.floor) && [1, 11, 21].every(index => Math.abs(triangle[index]) < .01)) kind = 'floor';
         else if (sameColor(color, palette.ceiling) && [1, 11, 21].every(index => Math.abs(triangle[index] - data.ceilingCm) < .01)) kind = 'ceiling';
         else if (sameColor(color, palette.wall) || sameColor(color, palette.wall.map(value => value * .86))) kind = 'wall';
         else if (sameColor(color, palette.ink)) kind = 'ink';

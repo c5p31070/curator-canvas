@@ -1,5 +1,21 @@
 // 展覧会ごとのパース壁色、作品画像の取り込み・保存・平面図と壁面図への同期を管理します。
-let perspectiveAppearance = { wallColor: '#eeeae4' };
+let perspectiveAppearance = { wallColor: '#eeeae4', floorWallColors: {} };
+const validWallColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+window.getFloorWallColor = (floorId = selectedFloorId) => perspectiveAppearance.floorWallColors?.[floorId] || perspectiveAppearance.wallColor;
+window.getMovableWallColor = wall => validWallColor(wall?.movableWallColor) ? wall.movableWallColor
+    : window.getFloorWallColor(wall?.movableFloorId || selectedFloorId);
+const wallColorVector = color => color.match(/[a-f0-9]{2}/ig).map(value => parseInt(value, 16) / 255 * .66);
+let wallColorCanvasFloor = null;
+window.refreshFloorWallColorControls = () => {
+    const select = document.getElementById('wallColorFloor');
+    const input = document.getElementById('floorWallColor');
+    if (!select || !input) return;
+    fillVenueFloorSelect(select);
+    if (wallColorCanvasFloor !== selectedFloorId || !isVenueFloor(select.value)) select.value = selectedFloorId;
+    wallColorCanvasFloor = selectedFloorId;
+    input.value = window.getFloorWallColor(select.value);
+    input.disabled = window.CURATOR_ROLE === 'viewer';
+};
 let pendingArtworkImage = '';
 let pendingArtworkImageRotation = 0;
 const normalizeArtworkImageRotation = value => Number.isFinite(Number(value)) ? ((Math.round(Number(value) / 90) * 90) % 360 + 360) % 360 : 0;
@@ -36,12 +52,16 @@ window.setPendingArtworkImage = (image, rotation = 0) => {
     refreshArtworkImageControls();
 };
 window.restorePerspectiveAppearance = settings => {
-    perspectiveAppearance = { wallColor: /^#[0-9a-f]{6}$/i.test(settings?.wallColor) ? settings.wallColor : '#eeeae4' };
-    const input = document.getElementById('perspectiveWallColor');
-    if (input) input.value = perspectiveAppearance.wallColor;
+    perspectiveAppearance = {
+        wallColor: validWallColor(settings?.wallColor) ? settings.wallColor : '#eeeae4',
+        floorWallColors: Object.fromEntries(Object.entries(settings?.floorWallColors || {})
+            .filter(([id, color]) => Object.hasOwn(ALL_FLOOR_PLANS, id) && validWallColor(color)))
+    };
+    window.refreshFloorWallColorControls();
     refreshArtworkImageControls();
 };
-window.perspectiveWallMaterial = () => perspectiveAppearance.wallColor.match(/[a-f0-9]{2}/ig).map(value => parseInt(value, 16) / 255 * .66);
+window.perspectiveWallMaterial = (floorId = selectedFloorId) => wallColorVector(window.getFloorWallColor(floorId));
+window.perspectiveMovableWallMaterial = wall => wallColorVector(window.getMovableWallColor(wall));
 
 function refreshArtworkImageControls() {
     const active = canvas.getActiveObject();
@@ -126,10 +146,13 @@ function setSelectedArtworkImage(target, source, rotation = 0) {
 
 document.addEventListener('DOMContentLoaded', () => {
     window.restorePerspectiveAppearance(perspectiveAppearance);
-    const color = document.getElementById('perspectiveWallColor');
-    color?.addEventListener('change', () => {
+    document.getElementById('wallColorFloor')?.addEventListener('change', () => window.refreshFloorWallColorControls());
+    document.getElementById('floorWallColor')?.addEventListener('change', event => {
         if (window.CURATOR_ROLE === 'viewer' || isTransitioning || isUndoRedoOperation) return;
-        perspectiveAppearance.wallColor = color.value;
+        const floorId = document.getElementById('wallColorFloor').value;
+        if (!isVenueFloor(floorId) || !validWallColor(event.target.value)) return;
+        perspectiveAppearance.floorWallColors = { ...perspectiveAppearance.floorWallColors, [floorId]: event.target.value };
+        window.refreshMovableWallPanel?.();
         saveState();
     });
     document.getElementById('displayType')?.addEventListener('change', refreshArtworkImageControls);
