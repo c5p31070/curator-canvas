@@ -149,7 +149,7 @@ create policy "editors can delete exhibitions"
 do $$
 declare
     admin_email text := 'c5p31070@bunkyo.ac.jp';
-    team_name text := '東京都美術館 展覧会チーム';
+    team_name text := '展覧会チーム';
     admin_id uuid;
     new_team_id uuid;
 begin
