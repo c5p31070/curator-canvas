@@ -42,7 +42,8 @@
             const nearestClearance = Math.max(.75, Math.min(maxClearance, away - halfDepth));
             if (Math.hypot(along - projection, halfDepth + nearestClearance - away) > threshold) continue;
             const x = start.x + tx * along, y = start.z + ty * along;
-            const angle = (Math.atan2(ty * side, tx * side) * 180 / Math.PI + 360) % 360;
+            // Fabricの作品正面（ローカル+Y）を、壁から作品側への法線に合わせます。
+            const angle = (Math.atan2(-nx, ny) * 180 / Math.PI + 360) % 360;
             const fraction = (side > 0 ? along : length - along) / length;
             artwork.set('angle', angle);
             // The registered line may sit inside the black pixels of the floor plan.

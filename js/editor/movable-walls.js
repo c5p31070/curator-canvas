@@ -485,7 +485,8 @@
                 const delta = Math.hypot(target.x - point.x, target.y - point.y);
                 if (delta <= threshold && (!best || delta < best.delta)) {
                     const fraction = (surface.halfLength + (surface.reverse ? -along : along)) / (2 * surface.halfLength);
-                    best = { id: surface.id, fraction, target, delta, angle: (wall.angle || 0) + surface.rotation };
+                    best = { id: surface.id, fraction, target, delta,
+                        angle: Math.atan2(-surface.nx, surface.ny) * 180 / Math.PI };
                 }
             });
         });

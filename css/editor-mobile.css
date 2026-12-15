@@ -72,6 +72,7 @@
     #floorTabs, #wallTabs { min-height: 32px !important; height: 32px; flex-basis: 32px; }
     #floorTabs.floor-tabs-compact { min-height: 28px !important; height: 28px; flex-basis: 28px; }
     #floorTabs .wall-tab, #wallTabs .wall-tab { min-width: 48px !important; min-height: 28px; padding: 4px 8px !important; font-size: 11px !important; }
+    #wallTabs .wall-tab { min-width: 44px !important; padding-inline: 6px !important; }
     #publicRoomSelect, #wallFaceSelect { max-width: 116px; font-size: 12px; }
     .sidebar .form-row { flex-wrap: wrap; }
     .sidebar .form-row .form-group { flex: 1 1 84px; min-width: 0; }

@@ -151,8 +151,8 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('newExhibitionFields').hidden = saved;
         document.getElementById('openSavedExhibitionPanel').hidden = !saved;
         document.getElementById('newExhibitionHeading').textContent = saved ? 'レイアウト図履歴' : '新規展覧会';
-        openSaved.textContent = saved ? '新規作成に戻る' : 'レイアウト図履歴';
-        openSaved.hidden = window.CURATOR_ROLE === 'viewer';
+        openSaved.textContent = 'レイアウト図履歴';
+        openSaved.hidden = saved || window.CURATOR_ROLE === 'viewer';
         openSaved.setAttribute('aria-expanded', String(saved));
         status.textContent = '';
         updateDialogControls();

@@ -6,7 +6,7 @@ function createCrowdSemicircle(artwork, radius, fill, stroke = '#333', strokeWid
     artwork.crowdRadius = radius;
     const center = artwork.getCenterPoint();
     const angle = (artwork.angle || 0) * Math.PI / 180;
-    const nx = Math.sin(angle), ny = Math.cos(angle);
+    const nx = -Math.sin(angle), ny = Math.cos(angle);
     const tx = -ny, ty = nx;
     const halfExtent = artwork.getScaledHeight() / 2;
     const base = { x: center.x + nx * halfExtent, y: center.y + ny * halfExtent };
@@ -49,7 +49,7 @@ function positionCrowdSemicircle(artwork) {
     if (!crowd) return;
     const center = artwork.getCenterPoint();
     const angle = (artwork.angle || 0) * Math.PI / 180;
-    const nx = Math.sin(angle), ny = Math.cos(angle);
+    const nx = -Math.sin(angle), ny = Math.cos(angle);
     const radius = crowd.crowdRadius || 40;
     const distance = artwork.getScaledHeight() / 2 + radius / 2;
     crowd.set({ left: center.x + nx * distance, top: center.y + ny * distance });

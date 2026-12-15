@@ -167,7 +167,7 @@ function snapObjectToFloorWall(obj) {
                 }
                 const candidate = { left: origin.left + dx * low, top: origin.top + dy * low };
                 obj.set(candidate);
-                if (getWallCollisionScore(obj) === 0) best = { ...candidate, distance: low };
+                if (getWallCollisionScore(obj) === 0) best = { ...candidate, distance: low, towardX: dx, towardY: dy };
                 break;
             }
             previous = distance;
@@ -175,6 +175,16 @@ function snapObjectToFloorWall(obj) {
         }
     }
     obj.set(best ? { left: best.left, top: best.top } : origin);
+    if (best && obj.isArtwork && obj.displayType === 'wall') {
+        const angle = (obj.angle || 0) * Math.PI / 180;
+        // 図面画像の壁でも、正面が接触した壁側を向いている場合は裏返します。
+        if (-Math.sin(angle) * best.towardX + Math.cos(angle) * best.towardY > .001) {
+            const center = obj.getCenterPoint();
+            obj.set('angle', ((obj.angle || 0) + 180) % 360);
+            obj.setPositionByOrigin(center, 'center', 'center');
+            if (obj.crowdCircle) updateCrowdSemicircle(obj);
+        }
+    }
     obj.setCoords();
     return Boolean(best);
 }

@@ -30,14 +30,55 @@ function pdfInkBounds(pixels, width, height) {
     return {left,top,width:Math.min(width,right+9)-left,height:Math.min(height,bottom+9)-top};
 }
 
+// 印刷寸法から300dpi相当を目安に再描画します。整数倍率で縮尺計算の丸め誤差を避けます。
+function pdfCaptureMultiplier(width, height, maxWidthMm, maxHeightMm) {
+    const size = pdfImageDimensions(width, height, maxWidthMm, maxHeightMm);
+    const desired = Math.ceil(size.imageWidthMm / 25.4 * 300 / width);
+    const limit = Math.max(1, Math.floor(Math.min(8192 / width, 8192 / height, Math.sqrt(16000000 / (width * height)))));
+    return Math.max(1, Math.min(desired, limit));
+}
+
+function capturePdfImage(bounds, maxWidthMm, maxHeightMm) {
+    const multiplier = pdfCaptureMultiplier(bounds.width, bounds.height, maxWidthMm, maxHeightMm);
+    // グループ内の文字も元の形状から描き直し、画面用の低解像度キャッシュを拡大しません。
+    const cached = [];
+    const visit = object => {
+        if (!object) return;
+        cached.push([object, object.objectCaching]);
+        object.objectCaching = false;
+        (object.getObjects?.() || []).forEach(visit);
+    };
+    canvas.getObjects().forEach(visit);
+    visit(canvas.backgroundImage);
+    try {
+        const image = canvas.toCanvasElement(multiplier, bounds);
+        return { imgUrl: image.toDataURL('image/png'), sourceWidthPx: bounds.width * multiplier,
+            sourceHeightPx: bounds.height * multiplier, multiplier };
+    } finally {
+        cached.forEach(([object, caching]) => { object.objectCaching = caching;object.dirty = true; });
+    }
+}
+
 function capturePdfFloor(scale) {
     const snapshot=canvas.toCanvasElement(1);
     const pixels=snapshot.getContext('2d').getImageData(0,0,snapshot.width,snapshot.height).data;
     const crop=pdfInkBounds(pixels,snapshot.width,snapshot.height);
-    const image=document.createElement('canvas');image.width=crop.width;image.height=crop.height;
-    image.getContext('2d').drawImage(snapshot,crop.left,crop.top,crop.width,crop.height,0,0,crop.width,crop.height);
-    return {imgUrl:image.toDataURL('image/png'),sourceWidthPx:crop.width,sourceHeightPx:crop.height,
-        scale:scale*snapshot.width/canvas.getWidth()};
+    const capture = capturePdfImage(crop, 267, 251);
+    return {...capture, scale:scale*capture.multiplier};
+}
+
+// 壁面の外側を白くし、実際の壁の輪郭だけを細い線で印刷します。
+function capturePdfWallImage(outline, bounds) {
+    const background = canvas.backgroundColor;
+    const original = { fill: outline.fill, stroke: outline.stroke, strokeWidth: outline.strokeWidth };
+    try {
+        canvas.backgroundColor = '#ffffff';
+        Object.assign(outline, { fill: '#ffffff', stroke: '#8a9298', strokeWidth: 1, dirty: true });
+        return capturePdfImage(bounds, 164, 90);
+    } finally {
+        canvas.backgroundColor = background;
+        Object.assign(outline, original, { dirty: true });
+    }
 }
 
 function pdfWallCaptureBounds() {
@@ -50,6 +91,40 @@ function pdfWallCaptureBounds() {
     const right = Math.min(canvas.getWidth(), Math.ceil(Math.max(...bounds.map(rect => rect.left + rect.width)) + padding));
     const bottom = Math.min(canvas.getHeight(), Math.ceil(Math.max(...bounds.map(rect => rect.top + rect.height)) + padding));
     return { left, top, width: right - left, height: bottom - top };
+}
+
+// 壁の枠や一時的なガイドだけの壁面は、印刷対象に含めません。
+function pdfWallHasContent(wall, objects = canvas.getObjects()) {
+    return Boolean(wall.wallExhibition) || objects.some(object =>
+        !object.isWallOutline && object.visible !== false && !object.excludeFromExport);
+}
+
+// 画面の壁面定規と同じ作品本体の辺の中点を使い、線の太さや表示倍率を除いて実寸を求めます。
+function pdfWallArtworkPositions(outline, wallInfo) {
+    const width = outline.width * Math.abs(outline.scaleX || 1);
+    const height = outline.height * Math.abs(outline.scaleY || 1);
+    const scaleX = width / Number(wallInfo.widthCm), scaleY = height / Number(wallInfo.heightCm);
+    if (!(scaleX > 0 && scaleY > 0)) throw new Error('作品の設置位置を計算できません。');
+    return canvas.getObjects().filter(object => object.isArtwork && !object.isFixture &&
+        object.visible !== false && !object.excludeFromExport).map(object => {
+        const body = object.item?.(0);
+        if (!body) throw new Error('作品の形状を確認できません。');
+        const matrix = body.calcTransformMatrix();
+        const point = (x, y) => fabric.util.transformPoint(new fabric.Point(x, y), matrix);
+        const center = point(0, 0), right = point(body.width / 2, 0);
+        const turns = Math.round(Math.atan2(right.y - center.y, right.x - center.x) / (Math.PI / 2));
+        const sides = [];
+        [point(0, -body.height / 2), point(body.width / 2, 0), point(0, body.height / 2), point(-body.width / 2, 0)]
+            .forEach((p, index) => { sides[((index + turns) % 4 + 4) % 4] = p; });
+        const mm = cm => { const value = Number(cmToMm(cm).toFixed(1));return Object.is(value, -0) ? 0 : value; };
+        return {
+            number: object.artworkNumber || '', name: object.artworkName || '',
+            left: mm((sides[3].x - outline.left) / scaleX),
+            right: mm((outline.left + width - sides[1].x) / scaleX),
+            top: mm((sides[0].y - outline.top) / scaleY),
+            bottom: mm((outline.top + height - sides[2].y) / scaleY)
+        };
+    }).sort((a, b) => Number(a.number) - Number(b.number));
 }
 
 function createPdfScaleMarkup(scalePxPerCm, imageWidthMm, sourceWidthPx) {
@@ -101,6 +176,15 @@ function createPdfScaleMarkup(scalePxPerCm, imageWidthMm, sourceWidthPx) {
 }
 
 let pdfPreparing = false;
+function updatePdfProgress(printWindow, value, message) {
+    if (printWindow.closed) throw new Error('印刷画面が閉じられました。もう一度出力してください。');
+    const bar = printWindow.document.getElementById('pdfProgress');
+    if (!bar) return;
+    const percent = Math.max(0, Math.min(100, Math.round(value)));
+    bar.value = percent;
+    printWindow.document.getElementById('pdfProgressValue').textContent = `${percent}%`;
+    printWindow.document.getElementById('pdfProgressStatus').textContent = message;
+}
 async function generateCombinedPdf() {
     if (pdfPreparing || window.isCombinedPdfBusy || isTransitioning || !window.isDiagramReady?.()) return;
     // Open within the button gesture so mobile browsers can allow the new tab.
@@ -113,7 +197,18 @@ async function generateCombinedPdf() {
     let initial = null;
     let completed = false;
     try {
-        printWindow.document.write('<!doctype html><meta charset="utf-8"><title>指示書を作成中</title><p>指示書を作成しています…</p>');
+        printWindow.document.write(`<!doctype html><html lang="ja"><meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1"><title>指示書を作成中</title>
+            <style>
+                body{margin:0;min-height:100vh;display:grid;place-items:center;background:#262b2e;color:#dce1e3;font:14px 'Yu Gothic UI',sans-serif}
+                main{width:min(360px,calc(100vw - 48px))}h1{font-size:16px;font-weight:400;margin:0 0 24px}
+                .progress-label{display:flex;justify-content:space-between;gap:16px;font-size:12px;color:#aeb8bd;margin-bottom:10px}
+                progress{display:block;width:100%;height:4px;border:0;border-radius:0;appearance:none;background:#434b50;accent-color:#a6b5bd}
+                progress::-webkit-progress-bar{background:#434b50}progress::-webkit-progress-value{background:#a6b5bd}
+                progress::-moz-progress-bar{background:#a6b5bd}
+            </style><main><h1>作成中</h1>
+            <div class="progress-label"><span id="pdfProgressStatus" role="status">設定を確認しています…</span><span id="pdfProgressValue">2%</span></div>
+            <progress id="pdfProgress" value="2" max="100" aria-label="指示書の作成状況"></progress></main></html>`);
         printWindow.document.close();
         // Confirm the common scale before taking any drawing captures.
         if (window.refreshTeamFloorScale && !await window.refreshTeamFloorScale()) return;
@@ -124,7 +219,7 @@ async function generateCombinedPdf() {
         if (isTransitioning || !window.isDiagramReady?.()) return;
         initial = { floor: selectedFloorId, mode: currentViewMode, wall: { ...selectedWallInfo } };
         window.isCombinedPdfBusy = true;
-        await renderCombinedPdf(printWindow);
+        await renderCombinedPdf(printWindow, (value, message) => updatePdfProgress(printWindow, value, message));
         completed = true;
     }
     catch (error) {
@@ -142,7 +237,11 @@ async function generateCombinedPdf() {
     }
 }
 
-async function renderCombinedPdf(printWindow) {
+async function renderCombinedPdf(printWindow, onProgress = () => {}) {
+    const total = Object.keys(FLOOR_PLANS).length + Object.keys(wallPlanJsonData).length;
+    let done = 0;
+    const progress = message => onProgress(10 + 80 * done / Math.max(1, total), message);
+    progress('平面図を準備しています…');
 
     const titleInput =
         document.getElementById("exhibitionTitle");
@@ -192,6 +291,7 @@ async function renderCombinedPdf(printWindow) {
     const floorCaptureList = [];
     const floorObjects = [];
     for (const [id, floor] of Object.entries(FLOOR_PLANS)) {
+        progress(`${floor.title}の平面図を作成しています…`);
         await handleFloorSelectChange(id, true);
         if (!window.isDiagramReady?.() || selectedFloorId !== id || currentViewMode !== 'floor') throw new Error(`${floor.title}を読み込めませんでした。`);
         floorCaptureList.push({
@@ -200,6 +300,7 @@ async function renderCombinedPdf(printWindow) {
             ...capturePdfFloor(drawingScale)
         });
         floorObjects.push(...canvas.getObjects().map(obj => ({ obj, floorTitle: floor.title })));
+        done++;
     }
 
 
@@ -365,6 +466,7 @@ async function renderCombinedPdf(printWindow) {
 
         const wallData =
             wallPlanJsonData[key];
+        progress(`${wallData.title || '壁面図'}を確認しています…`);
         if (![Number(wallData.widthCm), Number(wallData.heightCm)].every(value => Number.isFinite(value) && value > 0)) {
             throw new Error(`${wallData.title || '壁面'}の幅・高さを確認してください。`);
         }
@@ -405,6 +507,7 @@ async function renderCombinedPdf(printWindow) {
         // The vertical scale bar must match the captured wall, including older
         // saved walls whose pixel dimensions predate the current scale setting.
         if (!window.isDiagramReady?.() || currentViewMode !== 'wall' || selectedWallInfo.id !== key || !wallOutline) throw new Error(`${wallData.title}を読み込めませんでした。`);
+        if (!pdfWallHasContent(wallData)) { done++;continue; }
         const wallScale = Number(wallOutline.height) * Math.abs(Number(wallOutline.scaleY) || 1) / Number(wallData.heightCm);
         const horizontalScale = Number(wallOutline.width) * Math.abs(Number(wallOutline.scaleX) || 1) / Number(wallData.widthCm);
         if (!(Number.isFinite(wallScale) && wallScale > 0 && Number.isFinite(horizontalScale) && horizontalScale > 0)
@@ -412,10 +515,11 @@ async function renderCombinedPdf(printWindow) {
             throw new Error(`${wallData.title}の縦横の縮尺が一致しません。壁の寸法設定を確認してください。`);
         }
         const crop = pdfWallCaptureBounds();
-        const wallImgUrl = canvas.toDataURL({ format: 'png', quality: 1.0, ...crop, enableRetinaScaling: false });
+        const wallImage = capturePdfWallImage(wallOutline, crop);
 
 
         wallCaptureList.push({
+            artworkPositions: pdfWallArtworkPositions(wallOutline, wallData),
             floorId: getWallFloorId(wallData),
 
             title: wallData.title || '壁面図',
@@ -428,12 +532,13 @@ async function renderCombinedPdf(printWindow) {
                 wallData.heightCm,
 
             imgUrl:
-                wallImgUrl,
-            scale: wallScale,
-            sourceWidthPx: crop.width,
-            sourceHeightPx: crop.height
+                wallImage.imgUrl,
+            scale: wallScale * wallImage.multiplier,
+            sourceWidthPx: wallImage.sourceWidthPx,
+            sourceHeightPx: wallImage.sourceHeightPx
 
         });
+        done++;
 
     }
 
@@ -456,7 +561,8 @@ async function renderCombinedPdf(printWindow) {
     // ====================================================
 
     if (printWindow.closed) throw new Error('印刷画面が閉じられました。もう一度出力してください。');
-    printWindow.document.open();
+    onProgress(95, '出力画面を仕上げています…');
+    await new Promise(resolve => setTimeout(resolve, 0));
 
 
     const today =
@@ -478,6 +584,13 @@ async function renderCombinedPdf(printWindow) {
         ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
     const drawing = (capture, label, maxWidth, maxHeight) => {
         const size = pdfImageDimensions(capture.sourceWidthPx, capture.sourceHeightPx, maxWidth, maxHeight);
+        const positions = capture.artworkPositions?.length ? `
+            <table class="wall-position-list">
+                <caption>作品の辺の中点から壁まで（mm）</caption>
+                <thead><tr><th>No.</th><th>左から</th><th>右から</th><th>上から</th><th>下から</th></tr></thead>
+                <tbody>${capture.artworkPositions.map(item => `<tr><td>${escape(item.number || item.name)}</td>
+                    <td>${escape(item.left)}</td><td>${escape(item.right)}</td><td>${escape(item.top)}</td><td>${escape(item.bottom)}</td></tr>`).join('')}</tbody>
+            </table>` : '';
         return `
             <figure class="drawing-card">
                 <figcaption>${label}</figcaption>
@@ -485,6 +598,7 @@ async function renderCombinedPdf(printWindow) {
                     <img src="${capture.imgUrl}" alt="" style="width:${size.imageWidthMm}mm;height:${size.imageHeightMm}mm">
                     ${createPdfScaleMarkup(capture.scale, size.imageWidthMm, capture.sourceWidthPx)}
                 </div>
+                ${positions}
             </figure>`;
     };
     const floorOrientation = document.getElementById('pdfFloorOrientation')?.value === 'portrait' ? 'portrait' : 'landscape';
@@ -504,10 +618,10 @@ async function renderCombinedPdf(printWindow) {
         const walls = wallCaptureList.filter(wall => wall.floorId === floor.floorId);
         if(!walls.length)return '';
         const rows = [];
-        for (let i = 0; i < walls.length; i += 2) {
-            rows.push(`<div class="drawing-row">${walls.slice(i, i + 2).map(wall => drawing(wall,
+        for (let i = 0; i < walls.length; i++) {
+            rows.push(`<div class="drawing-row wall-drawing-row">${walls.slice(i, i + 1).map(wall => drawing(wall,
                 `${escape(wall.title)}${wall.wallExhibition ? ` · ${escape(wall.wallExhibition.title)}` : ''} <span class="drawing-size">${cmToMm(wall.widthCm)} × ${cmToMm(wall.heightCm)} mm</span>`,
-                78, 64)).join('')}</div>`);
+                164, 90)).join('')}</div>`);
         }
         return `
             <h2 class="section-title">${escape(floor.title)}</h2>
@@ -521,7 +635,9 @@ async function renderCombinedPdf(printWindow) {
         </table>`;
     const artworkCell = item => item ? `<td>
         <div class="artwork-entry-name"><span class="artwork-entry-index">${escape(item.id)}.</span> ${escape(item.name)}</div>
-        <div class="artwork-entry-details">${escape(item.type)} · ${escape(item.dimensions)} · 混雑予想: ${escape(item.crowd)}</div>
+        <div class="artwork-entry-details">${escape(item.type)}</div>
+        <div class="artwork-entry-details">${escape(item.dimensions)}</div>
+        <div class="artwork-entry-details">混雑予想: ${escape(item.crowd)}</div>
     </td>` : '<td></td>';
     const artworkRows = [];
     for (let i = 0; i < artworkList.length; i += 2) {
@@ -575,6 +691,7 @@ async function renderCombinedPdf(printWindow) {
     // 印刷画面生成
     // ====================================================
 
+    printWindow.document.open();
     printWindow.document.write(`
 
         <!DOCTYPE html>
@@ -708,6 +825,11 @@ async function renderCombinedPdf(printWindow) {
                 .drawing-size { color: #555; font-weight: normal; white-space: nowrap; }
                 .drawing-row { display: flex; gap: 4mm; break-inside: avoid; }
                 .drawing-row .drawing-card { flex: 0 0 calc((100% - 4mm) / 2); }
+                .wall-drawing-row .drawing-card { flex: 0 0 100%; }
+                .wall-position-list { margin-top: 3mm; font-size: 9pt; font-variant-numeric: tabular-nums; }
+                .wall-position-list caption { text-align: left; font-size: 9pt; color: #444; margin-bottom: 1mm; }
+                .wall-position-list th, .wall-position-list td { text-align: right; padding: 1.2mm 2mm; }
+                .wall-position-list th:first-child, .wall-position-list td:first-child { text-align: left; }
                 .drawing-scale-row { display: flex; justify-content: center; align-items: flex-start; gap: 2mm; }
                 .drawing-scale-row img {
                     display: block;
@@ -716,6 +838,7 @@ async function renderCombinedPdf(printWindow) {
                     outline: .25mm solid #a3a9ad;
                     background: #eef1f3;
                 }
+                .wall-drawing-row .drawing-scale-row img { outline: none; background: #fff; }
                 .pdf-scale {
                     flex: 0 0 12mm;
                     display: flex;
@@ -735,12 +858,12 @@ async function renderCombinedPdf(printWindow) {
                 th { border-bottom-color: #777; }
                 thead { display: table-header-group; }
                 tr { break-inside: avoid; }
-                .artwork-list { table-layout: fixed; }
-                .artwork-list td { width: 50%; padding: 1mm 1.5mm; }
+                .artwork-list { table-layout: fixed; font-size: 10pt; line-height: 1.45; }
+                .artwork-list td { width: 50%; padding: 2mm 2.5mm; overflow-wrap: anywhere; }
                 .artwork-list td + td { border-left: 1px solid #d2d2d2; }
                 .artwork-entry-name { font-weight: 600; }
                 .artwork-entry-index, .artwork-entry-details { color: #50565b; font-weight: normal; }
-                .artwork-entry-details { font-size: 9px; }
+                .artwork-entry-details { font-size: 9pt; line-height: 1.5; }
                 .memo-box { white-space: pre-wrap; padding: 1mm 0; orphans: 2; widows: 2; }
                 .wall-exhibition-entry { margin: 0 0 2mm; overflow-wrap: anywhere; }
                 .wall-exhibition-entry h4, .wall-exhibition-entry p { margin: 0; }

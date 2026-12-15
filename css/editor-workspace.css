@@ -383,7 +383,19 @@ header h1 .brand-subtitle {
     min-width: 0;
     overflow: auto hidden;
     scrollbar-width: thin;
+    scrollbar-color: #4b5357 transparent;
 }
+@supports selector(::-webkit-scrollbar) {
+    #wallTabList { scrollbar-width: auto; scrollbar-color: auto; }
+}
+#wallTabList::-webkit-scrollbar { height: 4px; }
+#wallTabList::-webkit-scrollbar-track { background: transparent; }
+#wallTabList::-webkit-scrollbar-thumb {
+    background: #4b5357; background-clip: padding-box;
+    border-block: 1px solid transparent; border-radius: 0;
+}
+#wallTabList::-webkit-scrollbar-thumb:hover { background-color: #727b80; }
+#wallTabList::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 .wall-kind-switch {
     display: flex;
     flex: 0 0 auto;
@@ -409,9 +421,9 @@ header h1 .brand-subtitle {
 .wall-kind-switch button:disabled { opacity: .4; cursor: default; }
 .wall-kind-switch button:focus-visible { outline: 1px solid #aab7c1; outline-offset: -2px; }
 #wallTabs .wall-tab {
-    min-width: 42px;
-    max-width: 140px;
-    padding: 2px 8px !important;
+    min-width: 64px !important;
+    max-width: 128px;
+    padding: 2px 6px !important;
     font-size: 10px !important;
 }
 #wallTabList [data-wall-group^="fixed:"] { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

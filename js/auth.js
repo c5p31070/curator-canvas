@@ -67,19 +67,19 @@
         if (!loginForm.hidden) demoLogin.disabled = false;
         demoLogin.addEventListener('click', async () => {
             setLoginBusy(true);
-            showStatus('デモにログインしています…');
+            showStatus('ゲストとしてログインしています…');
             try {
                 const { data, error } = await client.functions.invoke('demo-login', { method: 'POST' });
                 if (error || !data?.access_token || !data?.refresh_token) {
                     const unavailable = [404, 503].includes(error?.context?.status);
-                    showStatus(unavailable ? 'デモログインは準備中です。' : 'デモにログインできませんでした。時間をおいて再試行してください。');
+                    showStatus(unavailable ? 'ゲストログインは現在利用できません。' : 'ゲストとしてログインできませんでした。時間をおいて再試行してください。');
                     return;
                 }
                 const { error: sessionError } = await client.auth.setSession(data);
                 if (sessionError) throw sessionError;
                 location.replace('editor.html');
             } catch {
-                showStatus('デモにログインできませんでした。時間をおいて再試行してください。');
+                showStatus('ゲストとしてログインできませんでした。時間をおいて再試行してください。');
             } finally {
                 setLoginBusy(false);
             }

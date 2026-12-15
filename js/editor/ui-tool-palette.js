@@ -68,7 +68,7 @@ function initializeToolPalette() {
         actions[button.dataset.action]?.();
     });
 
-    activate('artwork');
+    activate('data');
     updateViewModeToolState(currentViewMode);
     syncCrowdVisibilityButton();
     initializeArtworkVisibilityMenu();
