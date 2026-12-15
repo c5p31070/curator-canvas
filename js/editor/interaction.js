@@ -775,6 +775,18 @@ function updateFreeDrawingBrush() {
     canvas.freeDrawingBrush.width = Math.min(30, Math.max(1, parsedWidth || 4));
 }
 
+function setFreeDrawVisibility(visible) {
+    document.getElementById('freeDrawVisible').checked = visible;
+    if (!visible && isFreeDrawingMode) toggleFreeDrawingMode(false);
+    if (!visible && canvas.getActiveObjects().some(obj => obj.isFreeDrawing)) {
+        canvas.discardActiveObject();
+    }
+    canvas.getObjects().forEach(obj => {
+        if (obj.isFreeDrawing) obj.set('visible', visible);
+    });
+    canvas.requestRenderAll();
+}
+
 function toggleFreeDrawingMode(enable) {
     const nextMode = enable === undefined ? !isFreeDrawingMode : Boolean(enable);
     if (nextMode) window.endShapeFreeTransform?.();
@@ -785,6 +797,7 @@ function toggleFreeDrawingMode(enable) {
     isFreeDrawingMode = nextMode;
     canvas.isDrawingMode = isFreeDrawingMode;
     if (isFreeDrawingMode) {
+        if (!document.getElementById('freeDrawVisible').checked) setFreeDrawVisibility(true);
         updateFreeDrawingBrush();
         canvas.selection = false;
         canvas.defaultCursor = 'crosshair';

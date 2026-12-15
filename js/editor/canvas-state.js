@@ -65,6 +65,10 @@ function captureCurrentCanvasState() {
     window.syncWallArtworkHeights?.();
 
     const plan = canvas.toJSON(getCustomProperties());
+    // 描き込みの表示設定は共有データや履歴に含めない。
+    for (const obj of plan.objects) {
+        if (obj.isFreeDrawing) obj.visible = true;
+    }
 
     if (currentViewMode === 'floor') {
         delete plan.backgroundImage;
@@ -363,6 +367,7 @@ function restoreCustomProperties() {
 
     const objects = canvas.getObjects();
     const matchedCrowdCircles = new Set();
+    const showFreeDrawings = document.getElementById('freeDrawVisible').checked;
     const legacyCircleObjects = objects.filter(obj => obj.type === 'circle');
     const crowdCirclesByLinkId = new Map();
 
@@ -375,6 +380,7 @@ function restoreCustomProperties() {
 
     objects.forEach(obj => {
 
+        if (obj.isFreeDrawing) obj.set('visible', showFreeDrawings);
         if (obj.isMovableWall) window.configureMovableWall?.(obj);
         if (obj.isArtwork) configureArtworkTransform(obj);
 

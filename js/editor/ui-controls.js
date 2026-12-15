@@ -23,6 +23,8 @@ function initializeCanvasControlsUi() {
     }
 
     const btnToggleFreeDraw = document.getElementById('btnToggleFreeDraw');
+    const freeDrawVisible = document.getElementById('freeDrawVisible');
+    freeDrawVisible.addEventListener('change', () => setFreeDrawVisibility(freeDrawVisible.checked));
     const freeDrawColor = document.getElementById('freeDrawColor');
     const freeDrawWidth = document.getElementById('freeDrawWidth');
     if (btnToggleFreeDraw) {
