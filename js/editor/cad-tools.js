@@ -116,7 +116,9 @@
     function move(items, action, dx, dy) {
         if (items.some(o => o.placementLocked)) return;
         if (items.length > 1) canvas.discardActiveObject();
-        const changes = action ? arrangement(items, action) : items.map(o => ({ o, dx, dy }));
+        const changes = action ? arrangement(items, action) : items.map(o => ({
+            o, ...(currentViewMode === 'floor' ? window.wallArrowStep(o,dx,dy) : {dx,dy})
+        }));
         if (!changes) {
             select(items);
             return note('等間隔に並べる余白が足りません。');

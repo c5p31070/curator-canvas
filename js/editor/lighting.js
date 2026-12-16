@@ -180,21 +180,52 @@ function nearestSpotlightRail(point) {
 const isArtworkLightAim = light => ['artwork', 'artwork-point'].includes(light?.lightAimMode);
 const lightTargetPercent = value => Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 50;
 
+// 角度表示とパースで同じ作品正面の点を使う。単位はcm、Yは床からの高さ。
+function wallSurfacePoint(a, t, ratio, x, y, angle, u, v, offset) {
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const distance = (x + u*cos - v*sin)*ratio;
+    return [a.x+t.x*distance-t.z*offset, y-u*sin-v*cos, a.z+t.z*distance+t.x*offset];
+}
+
+function exhibitSurfacePoint(center, front, width, depth, height, bottom, pedestal, x, y) {
+    const along = (x-.5)*(pedestal?.workWidthCm ?? width);
+    const out = (pedestal?.workDepthCm ?? depth)/2;
+    const elevation = pedestal ? pedestal.baseHeightCm + pedestal.columnHeightCm + pedestal.workHeightCm*y
+        : bottom + height*y;
+    return [center.x+front.x*along-front.z*out, elevation, center.z+front.z*along+front.x*out];
+}
+
 function artworkLightDestination(light, target) {
-    let height = window.getArtworkCenterHeightCm?.(target) ?? null;
-    const pedestal = target.displayType === 'sculpture' ? normalizeSculpturePedestal(target.sculpturePedestal) : null;
-    if (pedestal && height !== null) height += pedestal.baseHeightCm + pedestal.columnHeightCm + pedestal.workHeightCm/2 - Number(target.cmHeight)/2;
-    if (light.lightAimMode !== 'artwork-point') return { point: target.getCenterPoint(), height };
-    const x = lightTargetPercent(light.lightTargetXPercent) / 100;
-    const y = lightTargetPercent(light.lightTargetYPercent) / 100;
+    const custom = light.lightAimMode === 'artwork-point';
+    const x = custom ? lightTargetPercent(light.lightTargetXPercent)/100 : .5;
+    const y = custom ? lightTargetPercent(light.lightTargetYPercent)/100 : .5;
+    const height = window.getArtworkCenterHeightCm?.(target) ?? null;
+    const scale = Number(configuredScale);
     const body = target.item(0);
-    // A front elevation: horizontal position follows the artwork's local X
-    // axis; vertical position changes physical height, never plan depth.
-    const width = pedestal ? body.width * pedestal.workWidthCm / Number(target.cmWidth) : body.width;
-    const depth = isHangingArtwork(target) ? Number(target.cmDepth)*body.width/Number(target.cmWidth)
-        : pedestal ? body.height * pedestal.workDepthCm / Number(target.cmDepth) : body.height;
-    const point = fabric.util.transformPoint(new fabric.Point((x - .5) * width, depth / 2), body.calcTransformMatrix());
-    return { point, height: height === null ? null : height + (y - .5) * (pedestal?.workHeightCm ?? Number(target.cmHeight || 0)) };
+    if (!body || !(scale > 0)) return {point:target.getCenterPoint(),height};
+    const [a,b,c,d,cx,cy] = body.calcTransformMatrix();
+    const length = Math.hypot(a,b) || 1;
+    const center = {x:cx/scale,z:cy/scale};
+    const h = Number(target.cmHeight);
+    const floor = ['floor','sculpture'].includes(target.displayType);
+    const pedestal = target.displayType === 'sculpture' ? normalizeSculpturePedestal(target.sculpturePedestal) : null;
+    const bottom = floor ? 0 : (height ?? 0)-h/2;
+    let hit = exhibitSurfacePoint(center,{x:a/length,z:b/length},body.width*length/scale,
+        Number(target.cmDepth)*Math.hypot(c,d),h,bottom,pedestal,x,y);
+    if (target.fixedWallArtworkId && target.fixedWallId) {
+        const axis = window.linkedWallAxis(target.fixedWallId);
+        const wall = wallPlanJsonData[target.fixedWallId];
+        const peer = window.linkedElevation(target);
+        if (axis && peer && wall.widthCm > 0) {
+            const ratio = axis.len/(wall.widthCm*scale);
+            const along = axis.along({x:cx,y:cy})/(scale*ratio);
+            hit = wallSurfacePoint({x:axis.start.x/scale,z:axis.start.z/scale},
+                {x:axis.tx,z:axis.ty},ratio,along,height ?? wall.heightCm/2,
+                (peer.angle || 0)*Math.PI/180,(x-.5)*peer.cmWidth,(.5-y)*peer.cmHeight,
+                1+Math.max(0,Number(peer.cmDepth)||0));
+        }
+    }
+    return {point:new fabric.Point(hit[0]*scale,hit[2]*scale),height:!floor && height === null ? null : hit[1]};
 }
 
 function refreshLightTargetPoint(light, updateInputs = true) {

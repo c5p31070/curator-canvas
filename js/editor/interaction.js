@@ -499,7 +499,8 @@ canvas.on(
 canvas.on(
     'object:removed',
     function(e) {
-        if (!isUndoRedoOperation && !isTransitioning) window.removeFixedWallArtwork?.(e.target);
+        // 壁面から平面への削除は明示的な削除操作に限定する。
+        if (currentViewMode === 'floor' && !isUndoRedoOperation && !isTransitioning) window.removeFixedWallArtwork?.(e.target);
         window.handleLightingObjectRemoved?.(e.target);
         window.queueVenueWallFixtureChange?.(e.target);
 
@@ -725,6 +726,8 @@ canvas.on(
         const fixedWallSnapped = window.snapArtworkToFixedWall?.(obj, wallSnapped);
         const floorWallSnapped = fixedWallSnapped || (!wallSnapped && snapObjectToFloorWall(obj));
         const gridSnap = !wallSnapped && !floorWallSnapped && window.snapObjectToGrid?.(obj);
+        const original = e.transform?.original || lastValidPosition;
+        window.limitArtworkDrag(obj, original);
         let collisionScore = getWallCollisionScore(obj);
         const canMoveOutOfExistingCollision =
             draggingOutOfWallCollision &&
@@ -740,10 +743,17 @@ canvas.on(
                 draggingOutOfWallCollision ? lastValidCollisionScore : 0);
         }
 
-        lastValidPosition = {
-            left: obj.left,
-            top: obj.top
-        };
+        if (obj.type === 'activeSelection' && currentViewMode === 'floor' &&
+            obj.getObjects().some(o => o.fixedWallArtworkId)) {
+            window.limitArtworkDrag(obj, original);
+            collisionScore = getWallCollisionScore(obj);
+            if (collisionScore > lastValidCollisionScore) {
+                obj.set(lastValidPosition);
+                collisionScore = lastValidCollisionScore;
+            }
+        }
+        obj.setCoords();
+        lastValidPosition = { left: obj.left, top: obj.top };
         lastValidCollisionScore = collisionScore;
         window.showCadSnap?.(obj, wallSnapped || floorWallSnapped, gridSnap);
         if (collisionScore === 0) {

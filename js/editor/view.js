@@ -869,10 +869,7 @@ function applyArtworkDimensions(obj, scale) {
 
     const newPxW = (Number(obj.cmWidth) || 150) * scale;
     const isFloorPlan = currentViewMode === 'floor';
-    const newPxH = Math.max(
-        (isFloorPlan ? (Number(obj.cmDepth) || 5) : (Number(obj.cmHeight) || 100)) * scale,
-        isFloorPlan ? (obj.displayType === 'sculpture' ? 0 : 8) : obj.artworkOutline ? 0 : 6
-    );
+    const newPxH = (isFloorPlan ? (Number(obj.cmDepth) || 5) : (Number(obj.cmHeight) || 100)) * scale;
 
     obj.pxWidth = newPxW;
     obj.pxHeight = newPxH;
@@ -885,6 +882,7 @@ function applyArtworkDimensions(obj, scale) {
     window.refreshArtworkNumberLabel?.(obj);
 
     obj.set({ width: newPxW, height: newPxH });
+    updateArtworkHitArea(obj);
     obj.setCoords();
 
     if (obj.crowdCircle) {
@@ -901,7 +899,7 @@ function syncFloorArtworkScale() {
         if (obj.isMovableWall) { window.configureMovableWall?.(obj); return; }
         if (!obj.isArtwork) return;
         const width = (Number(obj.cmWidth) || 150) * scale;
-        const height = Math.max((Number(obj.cmDepth) || 5) * scale, 8);
+        const height = (Number(obj.cmDepth) || 5) * scale;
         // Preserve existing crowd geometry when the size already matches.
         if (Math.abs(Number(obj.pxWidth) - width) > 0.01 ||
             Math.abs(Number(obj.pxHeight) - height) > 0.01 ||

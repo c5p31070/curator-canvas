@@ -595,8 +595,10 @@
         }
         const [left,right] = [points[3],points[2]];
         const front = unit(left,right);
+        const center = {x:(points[0].x+right.x)/2,z:(points[0].z+right.z)/2};
         return { object: artwork, normal: [-front.z,0,front.x], depth: 0,
-            point: (x,y) => [left.x+(right.x-left.x)*x,bottom+height*y,left.z+(right.z-left.z)*x] };
+            point: (x,y) => exhibitSurfacePoint(center,front,Math.hypot(right.x-left.x,right.z-left.z),
+                Math.hypot(left.x-points[0].x,left.z-points[0].z),height,bottom,null,x,y) };
     }
 
     function sculptureBasePoints(points, shape) {
@@ -895,11 +897,9 @@
                     const front = unit(left, right);
                     const pedestal = object.displayType === 'sculpture' ? normalizeSculpturePedestal(object.sculpturePedestal) : null;
                     const center = { x: (points[0].x+points[2].x)/2, z: (points[0].z+points[2].z)/2 };
-                    artworkSurfaces.push({ object, normal: [-front.z, 0, front.x], depth: 0, point: (x, y) => pedestal ? [
-                        center.x + front.x*(x-.5)*pedestal.workWidthCm - front.z*pedestal.workDepthCm/2,
-                        pedestal.baseHeightCm + pedestal.columnHeightCm + pedestal.workHeightCm*y,
-                        center.z + front.z*(x-.5)*pedestal.workWidthCm + front.x*pedestal.workDepthCm/2
-                    ] : [left.x + (right.x - left.x) * x, height * y, left.z + (right.z - left.z) * x] });
+                    artworkSurfaces.push({ object, normal: [-front.z, 0, front.x], depth: 0,
+                        point: (x,y) => exhibitSurfacePoint(center,front,Math.hypot(right.x-left.x,right.z-left.z),
+                            Math.hypot(left.x-points[0].x,left.z-points[0].z),height,0,pedestal,x,y) });
                     if (object.displayType === 'sculpture') sculptureLabels.push(addSculpture(vertices, points, height, object.artworkNumber, object.sculptureBaseShape, pedestal));
                     else addDisplayCase(vertices, glass, points, height, object.artworkNumber);
                 }
@@ -946,13 +946,8 @@
                         const halfW = Number(object.cmWidth) / 2, halfH = Number(object.cmHeight) / 2;
                         if (!(halfW > 0 && halfH > 0 && Number.isFinite(x) && Number.isFinite(y))) continue;
                         const angle = (Number(object.angle) || 0) * Math.PI / 180;
-                        const cos = Math.cos(angle), sin = Math.sin(angle);
                         const faceLength = Math.hypot(b.x - a.x, b.z - a.z);
-                        const p = (u, v, offset) => {
-                            const distance = (x + u * cos - v * sin) * faceLength / width;
-                            return [a.x + t.x * distance - t.z * offset, y - u * sin - v * cos,
-                                a.z + t.z * distance + t.x * offset];
-                        };
+                        const p = (u, v, offset) => wallSurfacePoint(a,t,faceLength/width,x,y,angle,u,v,offset);
                         const offset = 1 + Math.max(0, Number(object.cmDepth) || 0);
                         if (object.displayType === 'sculpture') {
                             const alreadyOnFloor = object.artworkCatalogId && canvas.getObjects().some(item =>

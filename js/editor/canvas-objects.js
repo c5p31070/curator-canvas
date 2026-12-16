@@ -42,8 +42,15 @@ function getArtworkAppearance(artwork) {
         : { fill: '#a9dce9', stroke: '#427c91', text: '#172127', dash: null };
 }
 
+// 小さな作品でも実寸を変えず、選択する範囲だけを広げる。
+function updateArtworkHitArea(artwork) {
+    const body = artwork.item?.(0);
+    if (body) artwork.padding = Math.max(0, (8 - Math.min(body.width, body.height)) / 2);
+}
+
 function configureArtworkTransform(artwork) {
     if (!artwork?.isArtwork) return;
+    updateArtworkHitArea(artwork);
     configureArtworkVisibility(artwork);
     const appearance = getArtworkAppearance(artwork);
     artwork.item?.(0)?.set({ fill: appearance.fill, stroke: appearance.stroke,

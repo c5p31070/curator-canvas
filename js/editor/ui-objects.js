@@ -273,10 +273,7 @@ function initializeObjectControlsUi() {
             let pxW = cmW * currentScale;
             const isFloorPlan = currentViewMode === 'floor';
             // 平面図は幅×奥行き（壁面展示では厚み）、壁面図は幅×高さで描画。
-            const pxH = Math.max(
-                (isFloorPlan ? cmD : cmH) * currentScale,
-                isFloorPlan ? (displayType === 'sculpture' ? 0 : 8) : artworkOutline ? 0 : 6
-            );
+            const pxH = (isFloorPlan ? cmD : cmH) * currentScale;
 
             const appearance = getArtworkAppearance({ displayType, isFixture: Boolean(addAsFixture) });
             const rect = new fabric.Rect({

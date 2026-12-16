@@ -355,7 +355,10 @@ function initializeItemDetailsUi() {
             }
 
             obj.description = newDescription;
-            if (obj.isArtwork) window.updateArtworkCatalogEntry?.(obj);
+            if (obj.isArtwork) {
+                window.syncLinkedArtworkDetails(obj);
+                window.updateArtworkCatalogEntry?.(obj);
+            }
             obj.setCoords();
             window.refreshCadDistances?.();
             window.queueVenueWallFixtureChange?.(obj);

@@ -145,7 +145,8 @@ function initializeCreationSettingsUi() {
             isUndoRedoOperation = true;
             try {
                 window.removeMovableWallFaces?.(removable.filter(obj => obj.isMovableWall));
-                removable.forEach(object => window.removeFixedWallArtwork?.(object));
+                // 壁面のリセットは平面の作品を残し、対応だけ解除する。
+                removable.forEach(object => window.removeFixedWallArtwork?.(object, true));
                 canvas.discardActiveObject();
                 canvas.remove(...removable);
                 clearWallExhibition();
@@ -188,6 +189,8 @@ function initializeCreationSettingsUi() {
 
         // Deleteキー → 選択中の展示物・ピンを削除
         if (e.key === 'Delete') {
+            if (isTransitioning || isUndoRedoOperation || window.isCombinedPdfBusy ||
+                window.isLayoutVariantBusy?.() || !window.isDiagramReady?.() || document.querySelector('dialog[open]')) return;
             const selectedObjects = canvas.getActiveObjects();
             if (selectedObjects.some(obj => obj.placementLocked)) return;
             const deletableObjects = selectedObjects.filter(obj =>
@@ -203,6 +206,8 @@ function initializeCreationSettingsUi() {
                 if (venueEquipment.length && !confirm(`照明の事前設定 ${venueEquipment.length}件を削除しますか？${attachedSpotlights.length ? `\nレール上のスポットライト ${attachedSpotlights.length}個も削除します。` : ''}`)) return;
                 const movableWalls = deletableObjects.filter(obj => obj.isMovableWall);
                 if (movableWalls.length && !window.confirmMovableWallRemoval?.(movableWalls)) return;
+                const linked = deletableObjects.filter(o => o.isArtwork && o.fixedWallArtworkId);
+                if (linked.length && !confirm(`連動中の作品 ${linked.length}点は平面図と壁面図の両方から削除します。よろしいですか？`)) return;
                 const relatedObjects = deletableObjects
                     .map(obj => obj.crowdCircle)
                     .filter(Boolean);
