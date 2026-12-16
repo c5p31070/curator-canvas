@@ -44,7 +44,7 @@ function initializeShapeTools() {
     const updateSelectedShape = event => {
         if (updating || event?.isComposing || window.CURATOR_ROLE === 'viewer' || isUndoRedoOperation || isTransitioning) return;
         const selected = canvas.getActiveObject();
-        if (!selected?.isShapeObject) return;
+        if (!selected?.isShapeObject || selected.placementLocked) return;
         // 数値の入力途中では形状を初期値に戻さず、有効な値が入った時点で反映します。
         if ([lengthInput, headInput].some(input => !input?.value.trim() || !Number.isFinite(Number(input.value)))) return;
         const p = getParameters();

@@ -102,6 +102,28 @@
         artwork.fixedWallArtworkId = null;
     }
 
+    // 微調整では壁に沿った移動だけを壁面図へ伝え、再吸着による位置の丸めを防ぐ。
+    window.planPreciseFloorMove = (artwork, dx, dy) => {
+        if (!canLink(artwork) || !artwork.fixedWallArtworkId) return;
+        const id = artwork.fixedWallId;
+        const segment = wallPlanJsonData[id]?.movableWallId
+            ? window.getMovableWallSegment(id, selectedFloorId)
+            : window.getFixedWallSegments(selectedFloorId, configuredScale).find(item => item.id === id);
+        if (!segment) return false;
+        const { start, end } = segment;
+        const x = end.x - start.x, y = end.z - start.z, len = Math.hypot(x, y);
+        if (!len) return false;
+        const center = artwork.getCenterPoint();
+        const along = ((center.x - start.x) * x + (center.y - start.z) * y) / len;
+        if (Math.abs(x * dy - y * dx) / len > .0001 || along < 0 || along > len) {
+            return false;
+        }
+        return () => {
+            pendingSnaps.set(artwork, { id, fraction: segment.faceSide === -1 ? 1 - along / len : along / len });
+            window.commitFixedWallArtwork(artwork);
+        };
+    };
+
     window.commitFixedWallArtwork = artwork => {
         if (currentViewMode !== 'floor' || !pendingSnaps.has(artwork)) return;
         const snap = pendingSnaps.get(artwork);
@@ -152,6 +174,18 @@
             object.fixedWallArtworkId === artwork.fixedWallArtworkId && object.fixedWallId === artwork.fixedWallId
             && update(object));
     }
+
+    window.syncLinkedPlacementLock = artwork => {
+        if (!artwork.fixedWallArtworkId || !artwork.fixedWallId) return;
+        const floor = currentViewMode === 'wall';
+        const plan = floor ? floorPlanData[selectedFloorId] : wallPlanJsonData[artwork.fixedWallId];
+        if (!plan) return;
+        updateLinkedArtwork(plan, artwork, object => {
+            object.placementLocked = artwork.placementLocked;
+            return true;
+        });
+        if (floor) floorPlanJsonData = plan.json;
+    };
 
     window.syncFixedWallArtworkPosition = event => {
         const target = event.target;

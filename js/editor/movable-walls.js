@@ -532,7 +532,7 @@
     const onSelection = event => {
         const group = canvas.getActiveObject();
         if (group?.type === 'activeSelection') {
-            const locked = group.getObjects().some(object => object.movableWallSlotId);
+            const locked = group.getObjects().some(object => object.movableWallSlotId || object.placementLocked);
             group.set({ lockMovementX: locked, lockMovementY: locked, lockRotation: locked, lockScalingX: locked, lockScalingY: locked });
         }
         const wall = event.selected?.[0];

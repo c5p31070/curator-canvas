@@ -53,6 +53,7 @@
     window.startPerspectiveNavigation = next => {
         stopInput();
         scene = next;
+        document.getElementById('savePerspectivePng').disabled = false;
         position = { ...next.start };
         yaw = Math.atan2(next.direction.z, next.direction.x);
         pitch = 0;

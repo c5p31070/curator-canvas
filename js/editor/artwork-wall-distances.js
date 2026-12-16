@@ -21,6 +21,16 @@
         overlay.toggleAttribute('hidden', !show);
         overlay.replaceChildren();
         if (!show) return;
+        const zoom = canvas.lowerCanvasEl.getBoundingClientRect().width / canvas.getWidth() || 1;
+        const pixel = 1 / zoom;
+        overlay.setAttribute('viewBox', `0 0 ${canvas.getWidth()} ${canvas.getHeight()}`);
+        overlay.setAttribute('width', canvas.getWidth());
+        overlay.setAttribute('height', canvas.getHeight());
+        const geometry = window.wallDistanceGeometry(object, wall);
+        if (geometry) draw(geometry.guides, pixel);
+    }
+
+    window.wallDistanceGeometry = (object, wall) => {
         const body = object.item?.(0);
         const widthCm = Number(selectedWallInfo?.widthCm), heightCm = Number(selectedWallInfo?.heightCm);
         const wallWidth = wall.width * Math.abs(wall.scaleX || 1);
@@ -31,11 +41,6 @@
         const left = wall.left, top = wall.top;
         const right = left + wallWidth, bottom = top + wallHeight;
         const scaleX = wallWidth / widthCm, scaleY = wallHeight / heightCm;
-        const zoom = canvas.lowerCanvasEl.getBoundingClientRect().width / canvas.getWidth() || 1;
-        const pixel = 1 / zoom;
-        overlay.setAttribute('viewBox', `0 0 ${canvas.getWidth()} ${canvas.getHeight()}`);
-        overlay.setAttribute('width', canvas.getWidth());
-        overlay.setAttribute('height', canvas.getHeight());
 
         const matrix = body.calcTransformMatrix();
         const center = transform(matrix, 0, 0);
@@ -55,6 +60,10 @@
             { name: '下', start: sides[2], end: { x: sides[2].x, y: bottom }, cm: (bottom - sides[2].y) / scaleY, vertical: true },
             { name: '左', start: sides[3], end: { x: left, y: sides[3].y }, cm: (sides[3].x - left) / scaleX }
         ];
+        return { guides, scaleX, scaleY };
+    };
+
+    function draw(guides, pixel) {
         guides.forEach(guide => {
             const group = svg('g');
             const color = guide.cm < -.05 ? '#a15f45' : '#466b80';

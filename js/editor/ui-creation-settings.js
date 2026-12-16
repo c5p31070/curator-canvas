@@ -189,6 +189,7 @@ function initializeCreationSettingsUi() {
         // Deleteキー → 選択中の展示物・ピンを削除
         if (e.key === 'Delete') {
             const selectedObjects = canvas.getActiveObjects();
+            if (selectedObjects.some(obj => obj.placementLocked)) return;
             const deletableObjects = selectedObjects.filter(obj =>
                 obj.isArtwork || obj.isMovableWall || obj.isPin || obj.isFreePin || obj.isGuard || obj.pinLabel !== undefined ||
                 obj.isFreeDrawing || obj.isShapeObject || obj.isDimension || obj.type === 'path' ||

@@ -751,6 +751,22 @@
 
             <div id="itemEditorPanel" class="panel-section item-editor-section tool-panel" data-tool-panel="edit">
                 <h2>選択中の項目を編集</h2>
+                <div id="cadTools">
+                    <div class="cad-row"><button type="button" data-cad="copy">コピー</button><button type="button" data-cad="paste">貼り付け</button><button type="button" data-cad="duplicate">複製</button></div>
+                    <button type="button" data-cad="lock">位置を固定</button>
+                    <div id="cadAlign" hidden>
+                        <h3>整列</h3>
+                        <div class="cad-row"><button type="button" data-cad="left">左</button><button type="button" data-cad="cx">左右中央</button><button type="button" data-cad="right">右</button></div>
+                        <div class="cad-row"><button type="button" data-cad="top">上</button><button type="button" data-cad="cy">上下中央</button><button type="button" data-cad="bottom">下</button></div>
+                        <div class="cad-row"><button type="button" data-cad="spaceX">横に等間隔</button><button type="button" data-cad="spaceY">縦に等間隔</button></div>
+                    </div>
+                    <div id="cadDistances" hidden>
+                        <h3>壁端からの距離 (mm)</h3>
+                        <div class="cad-row"><label>左<input class="form-control" data-edge="左" type="number" step="0.1"></label><label>右<input class="form-control" data-edge="右" type="number" step="0.1"></label></div>
+                        <div class="cad-row"><label>上<input class="form-control" data-edge="上" type="number" step="0.1"></label><label>下<input class="form-control" data-edge="下" type="number" step="0.1"></label></div>
+                    </div>
+                    <div id="cadMessage" role="status"></div>
+                </div>
                 <p id="itemEditorStatus" class="section-help">キャンバス上の展示物またはピンを選択してください。</p>
                 <div id="itemEditorFields" hidden>
                     <div id="itemPinNumberField" class="form-group" hidden>
@@ -937,7 +953,7 @@
                     <button class="tool-icon" type="button" data-action="redo" title="やり直す" aria-label="やり直す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 7 5 5-5 5m5-5H11a6 6 0 0 0-6 6v2"/><path class="tool-icon-detail" d="M3 20h4"/></svg><span class="tool-label">やり直す</span></button>
                 </div>
                 <div class="tool-group tool-group-output">
-                    <button class="tool-icon" type="button" data-tool="perspective" aria-label="パース試作" title="パース試作"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 4l7 5h6l5-5M3 20l7-5h6l5 5M10 9v6m6-6v6"/><path class="tool-icon-detail" d="M12 12h2m-1-1v2"/></svg><span class="tool-label">パース</span></button>
+                    <button class="tool-icon" type="button" data-tool="perspective" aria-label="パース" title="パース"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 4l7 5h6l5-5M3 20l7-5h6l5 5M10 9v6m6-6v6"/><path class="tool-icon-detail" d="M12 12h2m-1-1v2"/></svg><span class="tool-label">パース</span></button>
                     <button class="tool-icon" type="button" data-tool="pdf" aria-label="PDF出力" aria-pressed="false" data-tooltip="平面図と登録済みの壁面図を指示書にまとめます。"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4"/><path class="tool-icon-detail" d="M9 15h7m-3-4v4m-2-2 2 2 2-2m-6 5h7"/></svg><span class="tool-label">PDF</span></button>
                     <button class="tool-icon" type="button" data-tool="team" title="チーム共有" aria-label="チーム共有"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 14H4v-8h11v4m-3 0h8v8h-8z"/><path class="tool-icon-detail" d="M7 10h3m4 4h4m-4 2h4"/></svg><span class="tool-label">チーム</span></button>
                 </div>
@@ -1129,7 +1145,11 @@
     </dialog>
     <dialog id="perspectiveDialog" aria-labelledby="perspectiveDialogTitle">
         <div class="perspective-header">
-            <h2 id="perspectiveDialogTitle">パース試作</h2>
+            <h2 id="perspectiveDialogTitle">パース</h2>
+            <div class="perspective-actions">
+                <button type="button" id="savePerspectivePng" disabled>画像保存</button>
+                <button type="button" id="expandPerspective" aria-pressed="false">全画面</button>
+            </div>
             <form method="dialog"><button class="btn btn-secondary" type="submit">閉じる</button></form>
         </div>
         <canvas id="perspectiveCanvas" width="1100" height="680" tabindex="0" aria-label="展示完成イメージ。WASDまたは矢印キーで移動、ドラッグで視線を変更"></canvas>
@@ -1171,6 +1191,7 @@
     <script src="js/editor/perspective-materials.js" defer></script>
     <script src="js/editor/perspective.js" defer></script>
     <script src="js/editor/perspective-navigation.js" defer></script>
+    <script src="js/editor/perspective-actions.js" defer></script>
     <script src="js/editor/mobile-layout.js" defer></script>
     <script src="js/editor/fixed-wall-artwork.js" defer></script>
     <script src="js/editor/workspace-grid.js" defer></script>
@@ -1195,6 +1216,7 @@
     <script src="js/editor/ui-objects.js" defer></script>
     <script src="js/editor/ui.js" defer></script>
     <script src="js/editor/ui-tool-palette.js" defer></script>
+    <script src="js/editor/cad-tools.js" defer></script>
     <script src="js/editor/ui-zoom.js" defer></script>
     <script src="js/editor/workspace-scale.js" defer></script>
 

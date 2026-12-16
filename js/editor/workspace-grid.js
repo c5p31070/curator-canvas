@@ -62,10 +62,11 @@
         }
         const snapped = snapPoint(anchor);
         const dx = snapped.x - anchor.x, dy = snapped.y - anchor.y;
-        if (!dx && !dy) return;
+        if (!dx && !dy) return snapped === anchor ? null : snapped;
         object.set({ left: object.lockMovementX ? object.left : object.left + dx,
             top: object.lockMovementY ? object.top : object.top + dy });
         object.setCoords();
+        return snapped;
     };
 
     function renderGrid() {

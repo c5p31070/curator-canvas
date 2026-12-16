@@ -4,7 +4,7 @@
 // Fabric properties that must survive saving and restoring a layout.
 function getCustomProperties() {
     return [
-        'isArtwork',
+        'isArtwork', 'placementLocked',
         'isMovableWall', 'movableWallId', 'movableWallName', 'movableWallNumber', 'movableFloorId', 'movableFrontId', 'movableBackId',
         'movableWallSlotId',
         'movableWallLengthAnchor',
@@ -355,6 +355,7 @@ function restoreCustomProperties() {
 
     objects.forEach(obj => {
 
+        if (obj.placementLocked) window.applyPlacementLock?.(obj, true);
         if (obj.isFreeDrawing) obj.set('visible', showFreeDrawings);
         if (obj.isMovableWall) window.configureMovableWall?.(obj);
         if (obj.isArtwork) configureArtworkTransform(obj);

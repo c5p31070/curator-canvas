@@ -186,7 +186,7 @@ function snapObjectToFloorWall(obj) {
         }
     }
     obj.setCoords();
-    return Boolean(best);
+    return best || false;
 }
 
 // Keep the free component of a drag instead of cancelling the entire movement
@@ -234,6 +234,7 @@ function slideObjectAlongWall(obj, origin, destination, allowedScore = 0) {
 // ============================================================
 
 function rotateActiveObject() {
+    if (canvas.getActiveObjects().some(obj => obj.placementLocked)) return;
 
     const activeObj =
         canvas.getActiveObject();
@@ -723,7 +724,7 @@ canvas.on(
         const wallSnapped = window.snapArtworkToMovableWall?.(obj);
         const fixedWallSnapped = window.snapArtworkToFixedWall?.(obj, wallSnapped);
         const floorWallSnapped = fixedWallSnapped || (!wallSnapped && snapObjectToFloorWall(obj));
-        if (!wallSnapped && !floorWallSnapped) window.snapObjectToGrid?.(obj);
+        const gridSnap = !wallSnapped && !floorWallSnapped && window.snapObjectToGrid?.(obj);
         let collisionScore = getWallCollisionScore(obj);
         const canMoveOutOfExistingCollision =
             draggingOutOfWallCollision &&
@@ -744,6 +745,7 @@ canvas.on(
             top: obj.top
         };
         lastValidCollisionScore = collisionScore;
+        window.showCadSnap?.(obj, wallSnapped || floorWallSnapped, gridSnap);
         if (collisionScore === 0) {
             draggingOutOfWallCollision = false;
         }

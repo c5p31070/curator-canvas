@@ -6,7 +6,7 @@
     let originalControls = null;
     let applying = false;
 
-    const editable = object => object?.isShapeObject && !object.group && window.CURATOR_ROLE !== 'viewer';
+    const editable = object => object?.isShapeObject && !object.placementLocked && !object.group && window.CURATOR_ROLE !== 'viewer';
     const transformPoint = (point, matrix) => fabric.util.transformPoint(new fabric.Point(point.x, point.y), matrix);
     const rawPoint = (object, ref) => ref.point !== undefined ? object.points[ref.point]
         : { x: object.path[ref.command][ref.offset], y: object.path[ref.command][ref.offset + 1] };

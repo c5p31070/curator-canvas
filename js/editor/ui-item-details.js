@@ -76,8 +76,13 @@ function initializeItemDetailsUi() {
         : obj.isArtwork ? (obj.artworkName || obj.item(1)?.text || '')
             : (obj.pinName || obj.item(3)?.text || '');
     const updateSelectedItemEditor = obj => {
+        if (canvas.getActiveObject()?.type === 'activeSelection') obj = null;
         selectedItemForEditing = isEditableCanvasItem(obj) ? obj : null;
-        if (itemEditorFields) itemEditorFields.hidden = !selectedItemForEditing;
+        if (itemEditorFields) itemEditorFields.hidden = !selectedItemForEditing || Boolean(obj?.placementLocked);
+        if (canvas.getActiveObject()?.type === 'activeSelection') {
+            if (itemEditorStatus) itemEditorStatus.textContent = canvas.getActiveObjects().length + '件選択中';
+            return;
+        }
         if (!selectedItemForEditing) {
             if (itemEditorStatus) itemEditorStatus.textContent = 'キャンバス上の展示物またはピンを選択してください。';
             return;
@@ -227,7 +232,7 @@ function initializeItemDetailsUi() {
 
     const applyItemEdit = (applyRotation = false) => {
             const obj = selectedItemForEditing;
-            if (!isEditableCanvasItem(obj)) return false;
+            if (!isEditableCanvasItem(obj) || obj.placementLocked || window.CURATOR_ROLE === 'viewer') return false;
             const newName = (itemNameInput?.value || '').trim();
             if (!newName) {
                 if (itemEditorStatus) itemEditorStatus.textContent = '名前を入力してください。';
@@ -352,6 +357,7 @@ function initializeItemDetailsUi() {
             obj.description = newDescription;
             if (obj.isArtwork) window.updateArtworkCatalogEntry?.(obj);
             obj.setCoords();
+            window.refreshCadDistances?.();
             window.queueVenueWallFixtureChange?.(obj);
             window.refreshLighting?.(false);
             canvas.requestRenderAll();

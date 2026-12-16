@@ -508,6 +508,26 @@ header h1 .brand-subtitle {
 #perspectiveDialog::backdrop { background: rgba(10, 13, 15, .76); }
 .perspective-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .perspective-header h2 { font-size: 14px; margin: 0; }
+.perspective-header { flex-wrap: wrap; gap: 5px; }
+.perspective-actions { margin-left: auto; display: flex; gap: 5px; }
+.perspective-header :is(button, form .btn) {
+    width: auto !important; margin: 0 !important; padding: 6px 9px !important;
+    background: #2b3237 !important; border: 1px solid #48525a !important;
+    color: #e0e5e8 !important; font: inherit; font-size: 13px !important; cursor: pointer;
+}
+.perspective-header button:disabled { opacity: .5; cursor: wait; }
+.perspective-header button:not(:disabled):hover { background: #384148 !important; }
+#perspectiveDialog.is-expanded[open] {
+    display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto;
+    position: fixed; inset: 0; margin: 0; border: none;
+    width: 100%; height: 100vh; height: 100dvh; max-width: none; max-height: none;
+    padding: 6px; overflow: hidden;
+}
+#perspectiveDialog.is-expanded #perspectiveCanvas {
+    min-height: 0; min-width: 0; height: 100%; max-height: none;
+}
+#perspectiveDialog:not(.is-expanded) #perspectiveCanvas { aspect-ratio: 1100 / 680; }
+#perspectiveDialog.is-expanded #perspectiveSummary { max-height: 12vh; overflow: auto; }
 #perspectiveCanvas { display: block; width: 100%; max-height: 72vh; max-height: 72dvh; object-fit: contain; background: #15191c; touch-action: none; cursor: grab; }
 #perspectiveCanvas.is-looking { cursor: grabbing; }
 .perspective-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
@@ -671,6 +691,15 @@ body > header .brand-wordmark { font-family: var(--cc-wordmark-font) !important;
     border-left: 1px solid var(--cc-brand-line);
 }
 .account-controls { color: #cfbfc0; }
+#cadTools { margin-bottom: 8px; }
+#cadTools .cad-row { display: flex; gap: 3px; margin: 3px 0; }
+#cadTools .cad-row > * { flex: 1; min-width: 0; }
+#cadTools button { width: 100%; background: transparent; color: inherit; border: 1px solid #505b62; padding: 5px 1px; font: inherit; font-size: 11px; cursor: pointer; }
+#cadTools button:hover:not(:disabled) { background: #39444b; }
+#cadTools button:disabled { opacity: .42; cursor: default; }
+#cadTools h3 { margin: 8px 0 3px; }
+#cadTools input { width: 100%; }
+#cadMessage { font-size: 11px; color: #e4be99; overflow-wrap: anywhere; }
 .current-exhibition-name[aria-disabled="false"] {
     box-sizing: border-box;
     padding: 3px 6px;

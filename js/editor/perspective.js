@@ -1016,7 +1016,7 @@
             const artworkImages = await decodeArtworkImages(imageFaces);
             if (floorId !== selectedFloorId || currentViewMode !== 'floor') return;
             const { spots, omitted } = perspectiveSpotlights(objects, artworkSurfaces, scale, ceiling);
-            $('perspectiveDialogTitle').textContent = FLOOR_PLANS[floorId].title + ' — パース試作';
+            $('perspectiveDialogTitle').textContent = FLOOR_PLANS[floorId].title + ' — パース';
             $('perspectiveSummary').textContent = '影と照射範囲は簡易表示です。'
                 + (missingWalls ? ' 位置未登録の固定壁 ' + missingWalls + ' 面は省略しています。' : '')
                 + (omitted ? ' 照射先や高さを確定できないライト ' + omitted + ' 灯は省略しています。' : '');
