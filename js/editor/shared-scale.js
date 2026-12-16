@@ -111,7 +111,8 @@ async function saveTeamFloorScale(value) {
     if (!window.CURATOR_SUPABASE_CONFIG) {
         if (!setConfiguredScale(scale)) return false;
         applyActiveVenueScale();
-        applyScaleToAllArtworks(scale);
+        if (currentViewMode === 'floor') applyScaleToAllArtworks(scale);
+        else renderSharedScale();
         return true;
     }
     if (sharedScaleWriteBusy || !canEditSharedVenue()) return false;
@@ -128,6 +129,10 @@ async function saveTeamFloorScale(value) {
     teamScaleStatus('チーム共通の縮尺を保存中…');
     lockTeamScaleWorkspace('チーム共通の縮尺を保存しています…');
     try {
+        if (!await window.backupBeforeScaleChange(scale)) {
+            applyActiveVenueScale();
+            return false;
+        }
         const query = window.curatorSupabase.from('teams')
             .update({ [column]: scale }).eq('id', window.CURATOR_TEAM.id);
         const { data, error } = await (expected === null ? query.is(column, null) : query.eq(column, expected))

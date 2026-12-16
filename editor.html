@@ -118,6 +118,7 @@
                 <p id="venueLightingStatus" class="field-note" role="status"></p>
                 <button type="button" class="btn btn-secondary" id="publishVenueLights" hidden>この階の照明設備を共有</button>
                 <p id="venueWallsStatus" class="field-note" role="status">共通壁を読み込み中…</p>
+                <button id="retryEquipmentDrafts" type="button" class="btn btn-secondary">未送信の設備を確認</button>
                 <button id="btnImportVenueWalls" class="btn btn-secondary" type="button" data-tooltip="以前の展覧会に保存した固定壁と固定設備を、全レイアウト図で使う会場設定へ取り込みます。">既存の壁設定を共通化</button>
                 <p class="mode-description">壁の寸法を登録し、壁面図や平面図に設備を配置します。</p>
                 <div class="form-group">
@@ -196,6 +197,14 @@
                     </div>
                 </div>
 
+                <div id="archivedWalls" hidden>
+                    <label for="archivedWallSource">保留中の壁面</label>
+                    <select class="form-control" id="archivedWallSource"></select>
+                    <label for="archivedWallTarget">復元先（同じ階・寸法の空き壁）</label>
+                    <select class="form-control" id="archivedWallTarget"></select>
+                    <button type="button" class="btn btn-secondary" id="restoreArchivedWall">壁面を復元</button>
+                </div>
+                <p id="recoveryStatus" role="status" class="field-note" hidden></p>
                 <div id="saveStatus" class="save-status-text">
                     自動保存: 有効
                 </div>
@@ -1169,6 +1178,8 @@
     <!-- 共有状態と保存形式 -->
     <script src="js/editor/core.js" defer></script>
     <script src="js/editor/exhibition-storage.js" defer></script>
+    <script src="js/editor/layout-protection.js" defer></script>
+    <script src="js/editor/recovery.js" defer></script>
     <script src="js/editor/canvas-state.js" defer></script>
     <script src="js/editor/canvas-objects.js" defer></script>
     <script src="js/editor/hanging-exhibits.js" defer></script>

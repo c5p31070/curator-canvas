@@ -49,6 +49,12 @@ const attach = () => {
 async function test(){
     run(read('exhibition-storage'));
     attach();
+    run("recoveredSnapshot={kind:'draft'}");
+    c.queueCloudExhibitionSave(json(7));
+    assert.equal(await c.flushCloudSave(),false);
+    assert.equal(await c.saveExhibitionSnapshot(),undefined);
+    assert.equal(updates.length,0);
+    attach();
     c.queueCloudExhibitionSave(json(1));
     server.updated_at='v2';
     server.data={n:99};
@@ -110,6 +116,14 @@ async function test(){
     assert.equal(lights[0].equipment.length,2);
     assert(lights[0].equipment[1].lightOn);
     assert(!c.hasPendingLighting());
+    c.persistVenueLighting=()=>{};
+    c.currentViewMode='wall';
+    const equipment=[{isLightRail:true,lightId:'retry'}];
+    assert.equal(await c.retryLightingDraft('lobby',2,equipment),false);
+    assert.equal(await c.retryLightingDraft('lobby',3,[{lightKind:'spot'}]),false);
+    assert.equal(await c.retryLightingDraft('lobby',3,equipment),true);
+    assert.equal(lights[0].revision,4);
+    assert.equal(lights[0].equipment[0].lightId,'retry');
 
     const pdf=read('pdf');
     const collect=pdf.slice(pdf.indexOf('const linkedWorks'),pdf.indexOf('floorObjects.forEach(collectPdfItem)'));

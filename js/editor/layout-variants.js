@@ -7,7 +7,7 @@ window.isLayoutVariantBusy = () => isChangingLayoutVariant;
 
 function extractVariantLayout(state) {
     const keys = ['currentViewMode', 'selectedFloorId', 'selectedWallInfo',
-        'floorPlanJsonData', 'floorPlanData', 'wallPlanJsonData'];
+        'floorPlanJsonData', 'floorPlanData', 'wallPlanJsonData', 'archivedWallPlans'];
     const layout = {};
     keys.forEach(key => {
         if (state[key] !== undefined) layout[key] = state[key];
@@ -45,6 +45,7 @@ function createVariantLayout(state, mode = 'all') {
             wall.json = filterPlan(wall.json);
             return [id, wall];
         }));
+    layout.archivedWallPlans = {};
     layout.currentViewMode = 'floor';
     layout.selectedWallInfo = { id: '', title: '', widthCm: 0, heightCm: 0 };
     return layout;
@@ -132,31 +133,69 @@ async function applyVariantLayout(variant, sharedState) {
     window.applyCuratorRoleRestrictions?.();
 }
 
-async function switchLayoutVariant(id) {
-    const variant = layoutVariants.find(item => item.id === id);
-    if (!variant || id === selectedLayoutVariantId || isTransitioning || isUndoRedoOperation || isChangingLayoutVariant) {
-        refreshLayoutVariants();
-        return;
-    }
+// 切り替え、追加、削除、名前変更をひとまとまりで扱い、失敗時は元の案へ戻す。
+async function changeVariant(change, persist = true) {
+    if (isChangingLayoutVariant || isUndoRedoOperation || isTransitioning || exhibitionWriteBusy ||
+        window.isCombinedPdfBusy || !window.isDiagramReady()) return false;
     isChangingLayoutVariant = true;
     refreshLayoutVariants();
+    const workspace = document.querySelector('.main-layout');
+    const wasInert = workspace?.inert;
+    let before, committed = false;
     try {
         window.cancelDimensionDrawing?.();
+        window.cancelMovableWallDrawing?.();
         window.cancelLightingPlacement?.();
         window.flushPendingItemEditHistory?.();
-        const sharedState = JSON.parse(getSerializedCanvasData());
-        selectedLayoutVariantId = id;
-        await applyVariantLayout(variant, sharedState);
-        saveState();
+        window.flushPendingLightingEdit?.();
+        if (workspace) workspace.inert = true;
+        if (persist && !isGuestSession() && !await flushCloudSave()) {
+            throw new Error('現在の配置を共有できません。通信状態と保存状況を確認してください。');
+        }
+        before = getSerializedCanvasData();
+        await change(JSON.parse(before));
+        if (persist && !isGuestSession()) {
+            if (!await saveExhibitionSnapshot()) throw new Error('配置案を保存できませんでした。');
+            committed = true;
+        }
+        saveState(!committed);
+        return true;
+    } catch (error) {
+        console.error(error);
+        if (before && !committed) {
+            isUndoRedoOperation = true;
+            if (!await applyStateData(before)) {
+                alert('配置を復元できません。保存せずに開き直してください。');
+                return false;
+            }
+        }
+        alert(committed ? '保存済みです。画面を開き直してください。' : error.message + ' 配置案の変更を中止しました。');
+        return false;
     } finally {
         isUndoRedoOperation = false;
         isChangingLayoutVariant = false;
+        if (workspace) workspace.inert = wasInert || document.getElementById('teamScaleNotice')?.hidden === false;
         refreshLayoutVariants();
+        window.applyCuratorRoleRestrictions?.();
     }
+}
+
+async function switchLayoutVariant(id) {
+    const variant = layoutVariants.find(item => item.id === id);
+    if (!variant || id === selectedLayoutVariantId) return refreshLayoutVariants();
+    const switched = await changeVariant(async state => {
+        selectedLayoutVariantId = id;
+        await applyVariantLayout(variant, state);
+    }, false);
+    if (!switched) refreshLayoutVariants();
 }
 
 function canSaveLayoutVariant() {
     if (window.CURATOR_ROLE === 'viewer' || isTransitioning || isUndoRedoOperation || isChangingLayoutVariant) return false;
+    if (recoveredSnapshot) {
+        alert('復旧した内容を別名保存してから配置案を変更してください。');
+        return false;
+    }
     if (cloudExhibitionConflict) {
         alert('最新の展覧会を読み込んでから配置案を保存してください。');
         return false;
@@ -176,55 +215,25 @@ async function saveNewLayoutVariant(mode = 'all') {
         alert('同じ名前の配置案があります。別の名前を入力してください。');
         return;
     }
-    isChangingLayoutVariant = true;
-    refreshLayoutVariants();
-    try {
-        window.cancelDimensionDrawing?.();
-        window.cancelMovableWallDrawing?.();
-        window.cancelLightingPlacement?.();
-        window.flushPendingItemEditHistory?.();
-        const state = JSON.parse(getSerializedCanvasData());
+    const saved = await changeVariant(async state => {
         const variant = { id: crypto.randomUUID(), name, layout: createVariantLayout(state, mode) };
         layoutVariants.push(variant);
         selectedLayoutVariantId = variant.id;
-        try {
-            await applyVariantLayout(variant, state);
-        } catch (error) {
-            await applyStateData(JSON.stringify(state));
-            throw error;
-        }
-        if (nameInput) nameInput.value = '';
-        saveState();
-        await saveExhibitionSnapshot();
-        return true;
-    } finally {
-        isUndoRedoOperation = false;
-        isChangingLayoutVariant = false;
-        refreshLayoutVariants();
-    }
+        await applyVariantLayout(variant, state);
+    });
+    if (saved && nameInput) nameInput.value = '';
+    return saved;
 }
 
 async function deleteLayoutVariant() {
     if (!canSaveLayoutVariant() || layoutVariants.length < 2) return;
     const current = layoutVariants.find(variant => variant.id === selectedLayoutVariantId);
     if (!confirm(`「${current.name}」を削除しますか？`)) return;
-    isChangingLayoutVariant = true;
-    refreshLayoutVariants();
-    try {
-        window.cancelDimensionDrawing?.();
-        window.cancelLightingPlacement?.();
-        window.flushPendingItemEditHistory?.();
-        const sharedState = JSON.parse(getSerializedCanvasData());
+    return changeVariant(async state => {
         layoutVariants = layoutVariants.filter(variant => variant.id !== selectedLayoutVariantId);
         selectedLayoutVariantId = layoutVariants[0].id;
-        await applyVariantLayout(layoutVariants[0], sharedState);
-        saveState();
-        await saveExhibitionSnapshot();
-    } finally {
-        isUndoRedoOperation = false;
-        isChangingLayoutVariant = false;
-        refreshLayoutVariants();
-    }
+        await applyVariantLayout(layoutVariants[0], state);
+    });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -258,12 +267,9 @@ document.addEventListener('DOMContentLoaded', () => {
         controls.forEach(control => control.disabled = true);
         try {
             if (mode === 'rename') {
-                window.flushPendingItemEditHistory?.();
-                layoutVariants.find(item => item.id === sourceId).name = name;
-                saveState();
-                await saveExhibitionSnapshot();
-                refreshLayoutVariants();
-                dialog.close();
+                if (await changeVariant(() => {
+                    layoutVariants.find(item => item.id === sourceId).name = name;
+                })) dialog.close();
             } else if (await saveNewLayoutVariant(document.getElementById('layoutVariantCopyMode').value)) dialog.close();
         } catch (error) {
             console.error('配置案の保存に失敗しました。', error);

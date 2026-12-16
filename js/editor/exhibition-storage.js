@@ -15,6 +15,7 @@ let pendingCloudJson = null;
 let cloudWrite = null;
 let lastCloudJson = null;
 let guestDraft = false;
+let recoveredSnapshot = null;
 function getActiveExhibitionRecord() {
     if (window.CURATOR_TEAM) return editingRecord?.id === selectedExhibitionId ? editingRecord : null;
     return getSavedExhibitions().find(item => item.id === selectedExhibitionId);
@@ -34,6 +35,7 @@ function isGuestSession() {
     return window.CURATOR_ROLE === 'guest';
 }
 function setCloudBaseline(record, json) {
+    recoveredSnapshot = null;
     editingRecord = record ? { ...record } : null;
     lastCloudJson = json;
     pendingCloudJson = null;
@@ -48,7 +50,10 @@ function warnConflict() {
 let leavingAfterConfirmation = false;
 window.addEventListener('beforeunload', event => {
     if (leavingAfterConfirmation) return;
-    if (!pendingCloudJson && !cloudWrite && !exhibitionWriteBusy && !guestDraft && !window.hasPendingLighting?.()) return;
+    window.flushPendingItemEditHistory?.();
+    window.flushPendingLightingEdit?.();
+    if (!pendingCloudJson && !cloudWrite && !exhibitionWriteBusy && !guestDraft && !recoveredSnapshot &&
+        !window.hasPendingLighting?.() && !window.hasPendingWalls?.()) return;
     event.preventDefault();
     event.returnValue = '';
 });
@@ -100,7 +105,9 @@ function queueCloudExhibitionSave(json) {
     }
     if (cloudExhibitionSaveTimer) clearTimeout(cloudExhibitionSaveTimer);
     cloudExhibitionSaveTimer = null;
-    pendingCloudJson = !cloudWrite && !exhibitionWriteBusy && json === lastCloudJson ? null : json;
+    pendingCloudJson = !recoveredSnapshot && !cloudWrite && !exhibitionWriteBusy && json === lastCloudJson ? null : json;
+    window.keepRecovery?.(record.id,pendingCloudJson);
+    if (recoveredSnapshot) return cloudStatus('復旧中','元の展覧会は変更されません。別名保存してください。');
     if (cloudExhibitionConflict) return warnConflict();
     if (!pendingCloudJson) return cloudStatus('共有済み');
     cloudStatus('未共有', '端末で編集中。チームへの保存待ちです。');
@@ -115,7 +122,7 @@ async function flushCloudSave() {
     if (cloudExhibitionSaveTimer) clearTimeout(cloudExhibitionSaveTimer);
     cloudExhibitionSaveTimer = null;
     if (cloudWrite) return cloudWrite.catch(() => false);
-    if (cloudExhibitionConflict) return false;
+    if (cloudExhibitionConflict || recoveredSnapshot) return false;
     if (!pendingCloudJson) return true;
     cloudWrite = (async () => {
         while (pendingCloudJson) {
@@ -136,7 +143,10 @@ async function flushCloudSave() {
             if (!updated) { warnConflict(); return false; }
             Object.assign(record, { data, updated_at: updated.updated_at });
             lastCloudJson = json;
-            if (pendingCloudJson === json) pendingCloudJson = null;
+            if (pendingCloudJson === json) {
+                pendingCloudJson = null;
+                window.keepRecovery?.(record.id,null);
+            }
             cloudExhibitionCache = [record, ...cloudExhibitionCache.filter(item => item.id !== record.id)];
             refreshExhibitionList(false);
         }
@@ -154,10 +164,23 @@ async function flushCloudSave() {
 async function prepareExhibitionSwitch() {
     window.flushPendingItemEditHistory?.();
     window.flushPendingLightingEdit?.();
-    if (guestDraft || cloudExhibitionConflict) {
+    if (!await flushSharedEquipment()) return false;
+    if (guestDraft || cloudExhibitionConflict || recoveredSnapshot) {
         return confirm('共有していない変更を破棄して切り替えますか？ 残す場合はキャンセル後に別名保存してください。');
     }
     return flushCloudSave();
+}
+
+async function flushSharedEquipment() {
+    if (window.hasPendingWalls?.() && !await window.flushVenueWallChanges()) {
+        alert('共通壁が未保存です。保存完了を待つか再送してください。');
+        return false;
+    }
+    if (window.hasPendingLighting?.() && !await window.flushSharedLighting()) {
+        alert('照明設備が未保存です。保存完了を待つか再送してください。');
+        return false;
+    }
+    return true;
 }
 
 // サインアウト後には送信できないので、認証が残っている間に確定する。
@@ -168,8 +191,10 @@ window.prepareExhibitionLogout = async () => {
     }
     window.flushPendingItemEditHistory?.();
     window.flushPendingLightingEdit?.();
+    const equipmentSaved = await flushSharedEquipment();
+    if (!equipmentSaved && !confirm('設備を共有できていません。ログアウトを続けますか？')) return false;
     const saved = await flushCloudSave();
-    if ((!saved || guestDraft || window.hasPendingLighting?.()) &&
+    if ((!saved || guestDraft) &&
         !confirm('未共有の変更があります。変更を破棄してログアウトしますか？')) return false;
     leavingAfterConfirmation = true;
     return true;
@@ -237,6 +262,10 @@ async function persistExhibitionSnapshot(options = {}) {
     if (window.CURATOR_ROLE === 'viewer') return alert('閲覧者は展覧会を保存できません。');
     if (window.refreshTeamFloorScale && !await window.refreshTeamFloorScale()) return;
     const titleInput = document.getElementById('exhibitionTitle');
+    if (recoveredSnapshot && selectedExhibitionId && !options.saveAs) {
+        alert('復旧した内容は「別名保存」で新しい展覧会として保存してください。');
+        return;
+    }
     const draftTitle = (titleInput?.value || '').trim();
     let title = (options.title ?? draftTitle).trim();
     if (!title) {
@@ -316,6 +345,8 @@ async function persistExhibitionSnapshot(options = {}) {
         selectedExhibitionId = id;
         titleInput.value = title;
         const newer = pendingCloudJson !== previousPending ? pendingCloudJson : null;
+        if (source && !isGuestSession()) window.keepRecovery?.(source.id,null);
+        if (recoveredSnapshot?.kind === 'draft' && source) window.deleteRecovery?.(recoveredSnapshot);
         setCloudBaseline(record, snapshot);
         if (newer) pendingCloudJson = JSON.stringify({ ...JSON.parse(newer), exhibitionTitle: title });
         if (source && source.title !== title) window.rebaseExhibitionHistoryTitle?.(source.title, title);
@@ -355,7 +386,7 @@ async function persistExhibitionSnapshot(options = {}) {
     }
 }
 
-async function loadExhibitionSnapshot(id) {
+async function loadExhibitionSnapshot(id, recovery = null) {
     if (exhibitionWriteBusy || isTransitioning || isUndoRedoOperation || window.isCombinedPdfBusy || window.isLayoutVariantBusy?.()) return;
     const record = window.CURATOR_TEAM
         ? cloudExhibitionCache.find(item => item.id === id)
@@ -365,7 +396,9 @@ async function loadExhibitionSnapshot(id) {
     const previous = getSerializedCanvasData();
     isUndoRedoOperation = true;
     try {
-        const data = typeof record.data === 'string' ? JSON.parse(record.data) : { ...record.data };
+        if (recovery && (!canEditSharedVenue() || recovery.id!==id)) return false;
+        const data = recovery ? JSON.parse(recovery.json) :
+            typeof record.data === 'string' ? JSON.parse(record.data) : { ...record.data };
         data.exhibitionTitle = record.title;
         if (!await window.refreshTeamFloorScale?.(venueOf(data))) {
             return alert('会場の縮尺設定を読み込めません。公募展の場合はSupabaseの会場別縮尺設定を確認してください。');
@@ -382,10 +415,12 @@ async function loadExhibitionSnapshot(id) {
         redoStack = [];
         updateUndoRedoButtons();
         if (window.CURATOR_TEAM) setCloudBaseline(record, historyStack[0]);
+        recoveredSnapshot = recovery;
+        if (recovery) cloudStatus('復旧中','別名保存すると新しい展覧会になります。');
         saveLocalStorage(historyStack[0], false);
         window.applyCuratorRoleRestrictions?.();
         const status = document.getElementById('saveStatus');
-        if (status) status.innerText = `「${record.title}」を読み込みました`;
+        if (status) status.innerText = recovery ? '端末の控えを開きました。別名保存してください。' : `「${record.title}」を読み込みました`;
         refreshExhibitionList(false);
         return true;
     } catch (error) {
@@ -395,7 +430,7 @@ async function loadExhibitionSnapshot(id) {
 }
 
 async function deleteExhibitionSnapshot() {
-    if (exhibitionWriteBusy || isGuestSession() || window.CURATOR_ROLE === 'viewer' || isUndoRedoOperation || isTransitioning || cloudWrite) return;
+    if (recoveredSnapshot || exhibitionWriteBusy || isGuestSession() || window.CURATOR_ROLE === 'viewer' || isUndoRedoOperation || isTransitioning || cloudWrite) return;
     const targetId = document.getElementById('savedExhibitions')?.value || selectedExhibitionId;
     if (!targetId) {
         alert('削除する展覧会を選択してください。');

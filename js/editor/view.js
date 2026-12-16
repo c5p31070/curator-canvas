@@ -818,13 +818,18 @@ async function renderWallCanvas(callback = null) {
         // outline. New positions then use the common scale and saved heights.
         const outline = canvas.getObjects().find(object => object.isWallOutline);
         const previousHeight = Number(wallItem.legacyHeightCm);
-        const oldScale = previousHeight && outline ? outline.height * (outline.scaleY || 1) / previousHeight : null;
+        const oldHeight = previousHeight || Number(wallItem.heightCm);
+        const oldScale = oldHeight && outline ? outline.height * (outline.scaleY || 1) / oldHeight : null;
+        window.rescaleWallContents(canvas.getObjects(), outline, wallRect, scale, oldHeight);
         canvas.getObjects().filter(object => object.isArtwork).forEach(object => {
             if (window.getArtworkCenterHeightCm(object) === null) window.updateArtworkHeightFromWall(object, false, oldScale);
-            if (object.fixedWallArtworkId && outline?.width > 0) {
+            if (!object.isFixture && outline?.width > 0 && oldScale > 0) {
                 const center = object.getCenterPoint();
-                const fraction = (center.x - outline.left) / (outline.width * (outline.scaleX || 1));
-                object.setPositionByOrigin(new fabric.Point(wallRect.left + fraction * pxW, center.y), 'center', 'center');
+                const factor = object.fixedWallArtworkId
+                    ? pxW / (outline.width * (outline.scaleX || 1)) : scale / oldScale;
+                if (object.fixedWallArtworkId || Math.abs(factor-1)>1e-7) {
+                    object.setPositionByOrigin(new fabric.Point(wallRect.left + (center.x-outline.left)*factor,center.y),'center','center');
+                }
             }
         });
         if (outline) {
@@ -843,6 +848,7 @@ async function renderWallCanvas(callback = null) {
         canvas.requestRenderAll();
     }
 
+    window.refreshDimensionLabels?.();
     renderWallExhibition();
     renderWallRulers();
 

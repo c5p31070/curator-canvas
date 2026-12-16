@@ -117,6 +117,7 @@ function getSerializedCanvasData() {
         selectedFloorId: selectedFloorId,
         floorPlanData: floorPlanData,
         wallPlanJsonData: wallPlanJsonData,
+        archivedWallPlans: window.archivedWallPlans || {},
         savedArtworkCatalog: savedArtworkCatalog
     };
     Object.assign(data, window.getLayoutVariantsData?.(data));
@@ -278,6 +279,7 @@ async function applyStateData(jsonString, callback) {
         cachedBackgroundImage = floorBackgroundImages.get(selectedFloorId) || null;
         if (scaleInput) scaleInput.value = activeVenueId === 'public' && configuredScale === null ? '' : scaleToPxPerMm(scaleValue);
 
+        window.archivedWallPlans = { ...parsed.archivedWallPlans };
         wallPlanJsonData = Object.fromEntries(Object.entries(parsed.wallPlanJsonData || {})
             .filter(([, wall]) => wall && isVenueFloor(wall.floorId)));
         window.applyVenueWallsToPlans?.();

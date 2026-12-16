@@ -8,7 +8,7 @@ function refreshExhibitionSaveUi() {
     if (headerName) {
         headerName.textContent = `【${VENUE_NAMES[activeVenueId]}】${draftName || '名称未設定'}`;
         headerName.title = headerName.textContent;
-        const editable = !isGuestSession() && !readOnly && !exhibitionWriteBusy && Boolean(getActiveExhibitionRecord());
+        const editable = !recoveredSnapshot && !isGuestSession() && !readOnly && !exhibitionWriteBusy && Boolean(getActiveExhibitionRecord());
         headerName.setAttribute('aria-disabled',String(!editable));
         headerName.tabIndex=editable ? 0 : -1;
     }
@@ -17,7 +17,7 @@ function refreshExhibitionSaveUi() {
     if (input) input.disabled = exhibitionWriteBusy || readOnly;
     if (save) {
         save.textContent = '展覧会を保存';
-        save.hidden = isGuestSession();
+        save.hidden = isGuestSession() || Boolean(recoveredSnapshot);
         save.disabled = exhibitionWriteBusy || readOnly || isGuestSession();
     }
     const saveAs = document.getElementById('btnSaveExhibitionAs');
@@ -27,7 +27,7 @@ function refreshExhibitionSaveUi() {
     const history = document.getElementById('btnExhibitionHistory');
     if (history) history.disabled = exhibitionWriteBusy;
     const remove = document.getElementById('btnDeleteExhibition');
-    if (remove) remove.hidden = isGuestSession();
+    if (remove) remove.hidden = isGuestSession() || Boolean(recoveredSnapshot);
     if (remove) remove.disabled = exhibitionWriteBusy || readOnly || !list?.value;
 }
 window.refreshExhibitionSaveUi = refreshExhibitionSaveUi;
@@ -159,6 +159,7 @@ document.addEventListener('DOMContentLoaded', () => {
         status.textContent = '';
         updateDialogControls();
     };
+    let recoveryRows = [];
     window.refreshExhibitionDialogList = () => {
         const records = [...(window.CURATOR_SUPABASE_CONFIG ? cloudExhibitionCache : getSavedExhibitions())]
             .sort((a, b) => (b.updated_at || b.updatedAt || '').localeCompare(a.updated_at || a.updatedAt || ''));
@@ -180,6 +181,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}))
                 + (record.id===selectedExhibitionId ? ' · 開いています' : '');
             button.appendChild(title);button.appendChild(meta);historyList.appendChild(button);
+            for (const row of recoveryRows.filter(r=>r.id===record.id)) {
+                const backup=document.createElement('button');
+                backup.type='button';
+                backup.className='exhibition-history-item';
+                backup.dataset.exhibitionId=record.id;
+                backup.dataset.recovery=row.key;
+                backup.textContent=(row.kind==='scale'?'縮尺変更前':'未共有の控え')+' · '+new Date(row.time).toLocaleString('ja-JP');
+                historyList.appendChild(backup);
+            }
         }
         updateDialogControls();
     };
@@ -189,7 +199,9 @@ document.addEventListener('DOMContentLoaded', () => {
         status.textContent = '展覧会を読み込み中…';
         updateDialogControls();
         const loaded = !window.CURATOR_SUPABASE_CONFIG || await refreshCloudExhibitions();
+        const backups = await window.recoveryList();
         if (request !== listRequest || !dialog.open || !savedMode) return;
+        recoveryRows = backups;
         listLoading = false;
         window.refreshExhibitionDialogList();
         status.textContent = loaded ? '' : '共有展覧会を取得できませんでした。通信状態を確認し、再読み込みしてください。';
@@ -229,7 +241,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 status.textContent='切り替えを中止しました。保存状態を確認してください。';
                 return;
             }
-            const loaded = await loadExhibitionSnapshot(button.dataset.exhibitionId);
+            const backup = recoveryRows.find(row=>row.key===button.dataset.recovery);
+            if (button.dataset.recovery && !backup) return;
+            if (backup && !confirm('端末の控えを現在の共通設定で開きます。共有中の展覧会は上書きせず、別名保存できます。')) {
+                status.textContent='';
+                return;
+            }
+            const loaded = await loadExhibitionSnapshot(button.dataset.exhibitionId,backup);
             if (loaded) dialog.close();
             else status.textContent = '展覧会を開けませんでした。通信状態を確認して再度お試しください。';
         } finally {

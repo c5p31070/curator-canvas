@@ -312,7 +312,7 @@ function initializeItemDetailsUi() {
                     refreshSculptureFields(obj);
                 }
                 obj.artworkCenterHeightCm = centerHeight;
-                const scale = configuredScale ?? 0.5;
+                const scale = currentViewMode === 'wall' ? wallArtworkScale() : configuredScale ?? 0.5;
                 applyArtworkDimensions(obj, scale);
                 obj.artworkName = newName;
                 const label = obj.item(1);

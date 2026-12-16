@@ -44,13 +44,37 @@
                 if (!data) { conflicts.add(id); return; }
                 versions.set(id, data.revision);
                 if (pending.get(id) === equipment) pending.delete(id);
+                window.keepRecovery?.(id,pending.has(id) ? JSON.stringify({revision:data.revision,objects:pending.get(id)}) : null,'equipment');
             }
         } catch (error) { console.warn('照明設備の共有に失敗しました。', error); }
         finally { running.delete(id); window.refreshLightingShareUi(); }
     }
+    window.retryLightingDraft = async (id,revision,equipment) => {
+        if (!ready || !isAdminMode || !canEditSharedVenue() || pending.has(id) || running.has(id) ||
+            !versions.has(id) || versions.get(id)!==revision || !Array.isArray(equipment) ||
+            !equipment.every(o=>o && isVenueEquipment(o))) return false;
+        pending.set(id,equipment);
+        await publish(id);
+        if (pending.has(id)) return false;
+        venueLightingData[id]={objects:equipment};
+        persistVenueLighting();
+        if (selectedFloorId===id && currentViewMode==='floor') await switchViewMode('floor',true);
+        return true;
+    };
+    window.flushSharedLighting = async () => {
+        if (running.size || conflicts.size) return false;
+        const ids = [...pending.keys()];
+        for (const id of ids) {
+            clearTimeout(timers.get(id));
+            timers.delete(id);
+            await publish(id);
+        }
+        return !pending.size && !running.size;
+    };
     window.queueVenueLighting = id => {
         if (!ready || !isAdminMode || !canEditSharedVenue() || (!versions.has(id) && !pending.has(id))) return;
         pending.set(id, objects(id));
+        if (versions.has(id)) window.keepRecovery?.(id,JSON.stringify({revision:versions.get(id),objects:pending.get(id)}),'equipment');
         clearTimeout(timers.get(id));
         timers.set(id, setTimeout(() => { timers.delete(id); publish(id); }, 500));
         window.refreshLightingShareUi();

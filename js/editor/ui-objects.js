@@ -130,6 +130,10 @@ function initializeObjectControlsUi() {
         if (window.CURATOR_ROLE === 'viewer') return;
         const item = savedArtworkCatalog.find(entry => entry.id === savedArtworkSelect?.value);
         if (!item || !confirm(`「${item.name}」を保存済み一覧から削除しますか？配置済みの展示物はそのまま残ります。`)) return;
+        if (!window.preservePlacedArtworkImages(item)) {
+            alert('配置中の作品画像を保護できないため、履歴の削除を中止しました。');
+            return;
+        }
         savedArtworkCatalog = savedArtworkCatalog.filter(entry => entry.id !== item.id);
         refreshArtworkCatalog();
         saveState();
@@ -204,7 +208,7 @@ function initializeObjectControlsUi() {
             const depthEl =
                 document.getElementById("artworkDepth");
 
-            const currentScale = configuredScale ?? 0.5;
+            const currentScale = currentViewMode === 'wall' ? wallArtworkScale() : configuredScale ?? 0.5;
 
             const nameText =
                 (nameEl && nameEl.value)

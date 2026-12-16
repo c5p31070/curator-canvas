@@ -94,18 +94,25 @@
 
     window.applyVenueWallsToPlans = () => {
         if (!ready) return;
+        const archive = window.archivedWallPlans ||= {};
         const previous = wallPlanJsonData;
         const next = {};
         Object.entries(currentWalls()).forEach(([id, definition]) => {
             if (definition.movableWallSlot || !isVenueFloor(definition.floorId)) return;
-            const layout = previous[id];
+            const layout = previous[id] || archive[id];
+            if (!previous[id] && layout) delete archive[id];
             next[id] = { ...definition, json: layout?.json || null };
             if (layout?.wallExhibition) next[id].wallExhibition = layout.wallExhibition;
             if (layout?.legacyHeightCm) next[id].legacyHeightCm = layout.legacyHeightCm;
             else if (Number(layout?.heightCm) > 0 && Number(layout.heightCm) !== definition.heightCm) next[id].legacyHeightCm = Number(layout.heightCm);
         });
         Object.entries(previous).forEach(([id, wall]) => { if (wall.movableWallId && isVenueFloor(wall.floorId)) next[id] = wall; });
+        // 共通設定から外れた壁は配置案内で保留し、同じIDが戻れば再接続する。
+        for (const [id, wall] of Object.entries(previous)) {
+            if (!next[id] && !wall.movableWallId && (wall.json || wall.wallExhibition)) archive[id] = wall;
+        }
         wallPlanJsonData = next;
+        window.refreshArchivedWalls?.();
         window.refreshVenuePresetList?.();
         window.refreshMovableWallSlots?.();
     };
@@ -209,6 +216,7 @@
             } else revision++;
             walls = clone(next);
             committed = true;
+            window.keepRecovery?.('walls',pending ? JSON.stringify({revision,objects:pending}) : null,'equipment');
             backup();
             status(cloud() ? '固定壁をチームに保存しました' : '固定壁を会場設定に保存しました');
             await renderSharedWalls();
@@ -231,14 +239,27 @@
     async function flush() {
         clearTimeout(timer);
         timer = null;
-        if (!pending || busy) return !pending;
+        if (busy) return false;
+        if (!pending) return true;
         const next = pending;
         pending = null;
         const saved = await publish(next);
         if (!saved && !pending && !conflicted) pending = next;
         return saved;
     }
-    window.flushVenueWallChanges = flush;
+    window.retryWallDraft = async (version,objects) => {
+        if (!ready || !isAdminMode || !editable() || busy || pending || version!==revision) return false;
+        const checked = normalize(objects);
+        if (Object.keys(checked).length!==Object.keys(walls).length ||
+            Object.keys(walls).some(id=>!Object.hasOwn(checked,id))) return false;
+        return publish(checked);
+    };
+    window.hasPendingWalls = () => Boolean(busy || pending || publishing);
+    window.flushVenueWallChanges = async () => {
+        if (busy) return false;
+        if (pending && !await flush()) return false;
+        return !window.hasPendingWalls();
+    };
     window.saveVenueMovableWallSlot = async (id, value, floorId, moveOnly = false) => {
         if (!ready || !editable() || !isAdminMode || busy || !isVenueFloor(floorId)) return false;
         if (pending && !await flush()) return false;
@@ -324,7 +345,7 @@
         const next = clone(currentWalls());
         next[id] = template(definition, id);
         pending = next;
-        try { editorStorage.setItem(`${storageKey()}_unsaved`, JSON.stringify(next)); } catch {}
+        window.keepRecovery?.('walls',JSON.stringify({revision,objects:next}),'equipment');
         status('共通壁の変更を保存待ち…');
         clearTimeout(timer);
         timer = setTimeout(flush, 700);
