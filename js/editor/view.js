@@ -29,6 +29,8 @@ function findArtworkCatalogReference(artwork) {
     if (!artwork?.isArtwork || artwork.isFixture) return null;
     const exact = savedArtworkCatalog.find(item => item.id === artwork.artworkCatalogId);
     if (exact) return exact;
+    // 履歴から削除した作品を同名・同寸の別作品に再接続しない。
+    if (artwork.artworkCatalogId && artwork.artworkNumber) return null;
     // Older plans were catalogued without writing the resulting ID back to
     // their objects. Recover only an unambiguous name-and-size match.
     const name = String(artwork.artworkName || artwork.objects?.[1]?.text || artwork.item?.(1)?.text || '').trim();

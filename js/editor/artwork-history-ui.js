@@ -5,6 +5,50 @@ function initializeArtworkHistoryUi() {
     const search = document.getElementById('artworkHistorySearch');
     const select = document.getElementById('savedArtworkSelect');
     if (!dialog || !list || !search || !select) return;
+    const order = document.getElementById('numberOrderDialog');
+    const openOrder = document.getElementById('btnNumberOrder');
+    const applyOrder = document.getElementById('applyNumberOrder');
+    let preview = '';
+    function blocked() {
+        return window.CURATOR_ROLE === 'viewer' || exhibitionWriteBusy || isTransitioning ||
+            isUndoRedoOperation || window.isLayoutVariantBusy() || !window.isDiagramReady() ||
+            window.isCombinedPdfBusy || window.isVenueWallRendering?.() || isMeasuringMode ||
+            isDimensionDrawingMode || window.isLightingRenderBusy?.() || window.isLightingPlacementActive?.();
+    }
+    openOrder.addEventListener('click', () => {
+        if (blocked()) return alert('現在の操作が完了してから番号を整理してください。');
+        window.flushPendingLightingEdit?.();
+        try {
+            const {changes} = window.prepareArtworkRenumbering(getSerializedCanvasData());
+            if (!changes.size) return alert('作品番号に欠番はありません。');
+            preview = JSON.stringify([...changes]);
+            const names = new Map(savedArtworkCatalog.map(item=>[item.artworkNumber,item.name]));
+            document.getElementById('numberOrderList').textContent = [...changes].map(([from,to]) =>
+                `No.${from} → No.${to}　${names.get(from) || ''}`).join('\n');
+            order.showModal();
+        } catch (error) { alert('番号を整理できません。' + error.message); }
+    });
+    document.getElementById('cancelNumberOrder').addEventListener('click',()=>order.close());
+    applyOrder.addEventListener('click', async () => {
+        if (blocked() || applyOrder.disabled) return;
+        applyOrder.disabled = true;
+        try {
+            const before = getSerializedCanvasData();
+            const {changes,data} = window.prepareArtworkRenumbering(before);
+            if (preview !== JSON.stringify([...changes])) return alert('作品番号が変わりました。再度確認してください。');
+            isUndoRedoOperation = true;
+            try {
+                if (!await applyStateData(JSON.stringify(data))) {
+                    const restored = await applyStateData(before);
+                    return alert(restored ? '番号を変更できなかったため元に戻しました。' : '読み込みに失敗しました。保存せずに開き直してください。');
+                }
+            } finally { isUndoRedoOperation = false; }
+            saveState();
+            search.value = '';
+            refreshArtworkCatalog();
+        } catch (error) { alert('番号の整理中にエラーが発生しました。' + error.message); }
+        finally { applyOrder.disabled = false; order.close(); }
+    });
     window.refreshArtworkHistory = () => {
         const query = search.value.trim().toLocaleLowerCase();
         const labels = new Map([...select.options].map(option => [option.value, option.textContent]));
@@ -43,6 +87,7 @@ function initializeArtworkHistoryUi() {
         refreshActions();
     };
     function refreshActions() {
+        openOrder.hidden = window.CURATOR_ROLE === 'viewer';
         const item = savedArtworkCatalog.find(entry => entry.id === select.value);
         const disabled = !item || window.CURATOR_ROLE === 'viewer';
         document.getElementById('btnAddSavedArtwork').disabled = disabled;

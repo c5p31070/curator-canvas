@@ -541,6 +541,7 @@ header h1 .brand-subtitle {
 #perspectiveSummary { margin: 8px 0 0; }
 
 #newExhibitionDialog,
+#numberOrderDialog,
 #artworkHistoryDialog,
 #layoutVariantDialog,
 #saveExhibitionAsDialog,
@@ -553,6 +554,7 @@ header h1 .brand-subtitle {
     color: #e0e5e8;
 }
 #newExhibitionDialog::backdrop,
+#numberOrderDialog::backdrop,
 #artworkHistoryDialog::backdrop,
 #layoutVariantDialog::backdrop,
 #saveExhibitionAsDialog::backdrop,
@@ -577,6 +579,8 @@ header h1 .brand-subtitle {
 .artwork-history-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
 .artwork-history-heading h2 { margin: 0 !important; }
 .artwork-history-heading .btn { width: auto; margin: 0; padding: 5px 10px; }
+#numberOrderDialog { width: min(440px, 94vw); max-height: 90dvh; overflow-y: auto; }
+#numberOrderList { max-height: 42dvh; overflow-y: auto; white-space: pre-line; line-height: 1.8; font-variant-numeric: tabular-nums; }
 #artworkHistoryList { max-height: 45vh; max-height: 45dvh; }
 .artwork-history-item[aria-pressed="true"] { background: #ffffff0e; }
 .artwork-history-item .exhibition-history-meta { line-height: 1.6; overflow-wrap: anywhere; }

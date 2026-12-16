@@ -1086,6 +1086,16 @@
         <div class="btn-group artwork-history-actions">
             <button id="btnAddSavedArtwork" class="btn btn-primary" type="button" disabled>追加</button>
             <button id="btnDeleteSavedArtwork" class="btn btn-secondary" type="button" disabled>履歴から削除</button>
+            <button id="btnNumberOrder" class="btn btn-secondary" type="button">番号の整理</button>
+        </div>
+    </dialog>
+    <dialog id="numberOrderDialog" aria-labelledby="numberOrderTitle">
+        <h2 id="numberOrderTitle">作品番号の整理</h2>
+        <p>展示品履歴と全配置案の欠番を詰めます。出力済みのPDFは更新されません。</p>
+        <div id="numberOrderList" class="exhibition-history-list"></div>
+        <div class="artwork-history-actions">
+            <button id="cancelNumberOrder" class="btn btn-secondary" type="button" autofocus>キャンセル</button>
+            <button id="applyNumberOrder" class="btn btn-primary" type="button">番号を変更</button>
         </div>
     </dialog>
     <dialog id="layoutVariantDialog" aria-labelledby="layoutVariantHeading">

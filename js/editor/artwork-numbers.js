@@ -6,13 +6,83 @@
         Object.values(floorPlanData).forEach(floor => { floor.json = updateArtworkPlan(floor.json, visitor); });
         Object.values(wallPlanJsonData).forEach(wall => { wall.json = updateArtworkPlan(wall.json, visitor); });
     };
+    // 現在の案は編集中のデータを優先し、他案・保留壁の番号も予約する。
+    function visitLayout(layout, visit, rewrite = false) {
+        function scan(raw) {
+            if (!raw) return raw;
+            const plan = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            function walk(objects) {
+                for (const obj of objects) {
+                    if (obj.isArtwork && !obj.isFixture) visit(obj);
+                    if (Array.isArray(obj.objects)) walk(obj.objects);
+                }
+            }
+            walk(plan.objects);
+            return rewrite && typeof raw === 'string' ? JSON.stringify(plan) : raw;
+        }
+        for (const group of [layout.floorPlanData, layout.wallPlanJsonData, layout.archivedWallPlans]) {
+            for (const record of Object.values(group || {})) {
+                if (!record?.json) continue;
+                const result = scan(record.json);
+                if (rewrite) record.json = result;
+            }
+        }
+        if (layout.floorPlanJsonData) {
+            const floor = layout.floorPlanData?.[layout.selectedFloorId || 'lobby'];
+            const result = floor?.json || scan(layout.floorPlanJsonData);
+            if (rewrite) layout.floorPlanJsonData = result;
+        }
+    }
+    function numberAllocator() {
+        const used = new Set();
+        const include = obj => { if (valid(obj.artworkNumber)) used.add(obj.artworkNumber); };
+        savedArtworkCatalog.forEach(include);
+        visitLayout({floorPlanData,wallPlanJsonData,archivedWallPlans:window.archivedWallPlans}, include);
+        for (const variant of layoutVariants) {
+            if (variant.id !== selectedLayoutVariantId && variant.layout) visitLayout(variant.layout,include);
+        }
+        canvas.getObjects().filter(o => o.isArtwork && !o.isFixture).forEach(include);
+        let next = 1;
+        return function takeNumber() {
+            while (used.has(next)) next++;
+            return next++;
+        };
+    }
     window.nextArtworkNumber = () => {
-        let max = 0;
-        const include = number => { if (valid(number)) max = Math.max(max, number); };
-        savedArtworkCatalog.forEach(item => include(item.artworkNumber));
-        visitPlans(object => { include(object.artworkNumber); return false; });
-        canvas.getObjects().filter(object => object.isArtwork && !object.isFixture).forEach(object => include(object.artworkNumber));
-        return max + 1;
+        const take = numberAllocator();
+        return take();
+    };
+
+    // 整理は保存データのコピー上で完結させ、確認前は画面にも履歴にも書き込まない。
+    window.prepareArtworkRenumbering = snapshot => {
+        const data = JSON.parse(snapshot);
+        const layouts = [data,...data.layoutVariants.map(v=>v.layout).filter(Boolean)];
+        const owners = new Map();
+        const numbers = new Map();
+        function reserve(number,id) {
+            if (!valid(number) || (id && owners.has(number) && owners.get(number)!==id) ||
+                (id && numbers.has(id) && numbers.get(id)!==number)) {
+                throw new Error('作品番号の重複または未設定があるため、整理を中止しました。');
+            }
+            if (id) numbers.set(id,number);
+            owners.set(number,id || owners.get(number));
+        }
+        for (const item of data.savedArtworkCatalog) reserve(item.artworkNumber,item.id);
+        for (const layout of layouts) visitLayout(layout,o=>reserve(o.artworkNumber,o.artworkCatalogId));
+        const changes = new Map();
+        [...owners.keys()].sort((a,b)=>a-b).forEach((n,i)=>{
+            if (n!==i+1) changes.set(n,i+1);
+        });
+        for (const item of data.savedArtworkCatalog) {
+            if (changes.has(item.artworkNumber)) item.artworkNumber=changes.get(item.artworkNumber);
+        }
+        for (const layout of layouts) visitLayout(layout,o=>{
+            if (!changes.has(o.artworkNumber)) return;
+            o.artworkNumber=changes.get(o.artworkNumber);
+            const label=o.objects?.[1];
+            if (label && /^No\.\d+$/.test(label.text)) label.text='No.'+o.artworkNumber;
+        },true);
+        return {changes,data};
     };
     window.ensureArtworkCatalogNumbers = () => {
         const used = new Set();
@@ -30,14 +100,15 @@
     };
     window.normalizeArtworkNumbers = () => {
         window.ensureArtworkCatalogNumbers();
-        let next = window.nextArtworkNumber();
+        let allocate;
         const orphanNumbers = new Map();
         visitPlans(object => {
             if (object.isFixture) return false;
             const previous = object.artworkNumber;
             const previousId = object.artworkCatalogId;
             if (!valid(object.artworkNumber) && !findArtworkCatalogReference(object)) {
-                object.artworkNumber = orphanNumbers.get(object.artworkCatalogId) || next++;
+                allocate ||= numberAllocator();
+                object.artworkNumber = orphanNumbers.get(object.artworkCatalogId) || allocate();
                 if (object.artworkCatalogId) orphanNumbers.set(object.artworkCatalogId, object.artworkNumber);
             }
             window.getArtworkNumber(object);
