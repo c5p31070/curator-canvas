@@ -8,7 +8,7 @@ function refreshExhibitionSaveUi() {
     if (headerName) {
         headerName.textContent = `【${VENUE_NAMES[activeVenueId]}】${draftName || '名称未設定'}`;
         headerName.title = headerName.textContent;
-        const editable = !readOnly && !exhibitionWriteBusy && Boolean(getActiveExhibitionRecord());
+        const editable = !isGuestSession() && !readOnly && !exhibitionWriteBusy && Boolean(getActiveExhibitionRecord());
         headerName.setAttribute('aria-disabled',String(!editable));
         headerName.tabIndex=editable ? 0 : -1;
     }
@@ -17,7 +17,8 @@ function refreshExhibitionSaveUi() {
     if (input) input.disabled = exhibitionWriteBusy || readOnly;
     if (save) {
         save.textContent = '展覧会を保存';
-        save.disabled = exhibitionWriteBusy || readOnly;
+        save.hidden = isGuestSession();
+        save.disabled = exhibitionWriteBusy || readOnly || isGuestSession();
     }
     const saveAs = document.getElementById('btnSaveExhibitionAs');
     if (saveAs) saveAs.disabled = exhibitionWriteBusy || readOnly;
@@ -26,6 +27,7 @@ function refreshExhibitionSaveUi() {
     const history = document.getElementById('btnExhibitionHistory');
     if (history) history.disabled = exhibitionWriteBusy;
     const remove = document.getElementById('btnDeleteExhibition');
+    if (remove) remove.hidden = isGuestSession();
     if (remove) remove.disabled = exhibitionWriteBusy || readOnly || !list?.value;
 }
 window.refreshExhibitionSaveUi = refreshExhibitionSaveUi;
@@ -50,7 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     const editTitle=()=>{
         const record=getActiveExhibitionRecord();
-        if(editingTitle || !record || exhibitionWriteBusy || isTransitioning || isUndoRedoOperation ||
+        if(isGuestSession() || editingTitle || !record || exhibitionWriteBusy || isTransitioning || isUndoRedoOperation ||
             window.CURATOR_ROLE==='viewer' || window.isCombinedPdfBusy || window.isLayoutVariantBusy?.())return;
         window.flushPendingItemEditHistory?.();
         editingTitle=true;titleSourceId=record.id;
@@ -223,15 +225,9 @@ document.addEventListener('DOMContentLoaded', () => {
         updateDialogControls();
         status.textContent = '展覧会を開いています…';
         try {
-            window.flushPendingItemEditHistory?.();
-            const active=getActiveExhibitionRecord();
-            if(cloudExhibitionSaveTimer && active && canEditSharedExhibitions() &&
-                document.getElementById('exhibitionTitle').value.trim()===active.title.trim()) {
-                status.textContent='現在のレイアウト図を保存しています…';
-                if(!await saveExhibitionSnapshot()) {
-                    status.textContent='現在のレイアウト図を保存できませんでした。通信状態を確認して再度お試しください。';
-                    return;
-                }
+            if (!await prepareExhibitionSwitch()) {
+                status.textContent='切り替えを中止しました。保存状態を確認してください。';
+                return;
             }
             const loaded = await loadExhibitionSnapshot(button.dataset.exhibitionId);
             if (loaded) dialog.close();
@@ -259,6 +255,12 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         window.flushPendingItemEditHistory?.();
+        dialogBusy = true;
+        updateDialogControls();
+        const ready = await prepareExhibitionSwitch();
+        dialogBusy = false;
+        updateDialogControls();
+        if (!ready) { status.textContent = '新規作成を中止しました。保存状態を確認してください。'; return; }
         const previous = getSerializedCanvasData();
         const previousId = selectedExhibitionId;
         const previousConflict = cloudExhibitionConflict;
@@ -282,6 +284,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (window.CURATOR_TEAM && !await refreshCloudExhibitions()) {
                 throw new Error('共有展覧会を確認できませんでした。通信状態を確認して、もう一度作成してください。');
             }
+            await window.refreshSharedLighting?.();
             const loaded = await applyStateData(JSON.stringify({
                 venueId, exhibitionTitle: title, currentViewMode: 'floor',
                 floorPlanData: {}, wallPlanJsonData: {}, savedArtworkCatalog: []
@@ -305,6 +308,7 @@ document.addEventListener('DOMContentLoaded', () => {
             window.activateToolPanel?.('data');
             document.getElementById('saveStatus').textContent = activeVenueId === 'public' && configuredScale === null
                 ? '新規展覧会を保存しました。配置を始める前に、管理者モードで公募展の縮尺を設定してください。'
+                : isGuestSession() ? '新規展覧会を作成しました。変更は別名保存で共有できます。'
                 : window.CURATOR_TEAM ? '新規展覧会をチームに保存しました。以降の編集は自動保存されます。'
                     : '新規展覧会を保存しました。';
         } catch (error) {
@@ -324,7 +328,7 @@ document.addEventListener('DOMContentLoaded', () => {
             dialogBusy = exhibitionWriteBusy = false;
             updateDialogControls();
             refreshExhibitionSaveUi();
-            if (!created && previousId) queueCloudExhibitionSave(previous);
+            if (!created && previousConflict) warnConflict();
         }
     });
     refreshExhibitionSaveUi();

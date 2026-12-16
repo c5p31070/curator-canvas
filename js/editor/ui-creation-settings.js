@@ -237,7 +237,7 @@ function initializeCreationSettingsUi() {
         // Ctrl + Z
         else if (
             (e.ctrlKey || e.metaKey) &&
-            e.key === 'z'
+            e.key.toLowerCase() === 'z'
         ) {
 
             if (e.shiftKey) {
@@ -253,7 +253,7 @@ function initializeCreationSettingsUi() {
         // Ctrl + Y
         else if (
             (e.ctrlKey || e.metaKey) &&
-            e.key === 'y'
+            e.key.toLowerCase() === 'y'
         ) {
 
             redo();

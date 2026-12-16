@@ -9,10 +9,50 @@ let cloudExhibitionSaveTimer = null;
 let cloudExhibitionConflict = false;
 let exhibitionWriteBusy = false;
 
+// 一覧の再取得で、編集を開始した時点の更新日時を差し替えない。
+let editingRecord = null;
+let pendingCloudJson = null;
+let cloudWrite = null;
+let lastCloudJson = null;
+let guestDraft = false;
 function getActiveExhibitionRecord() {
-    return (window.CURATOR_TEAM ? cloudExhibitionCache : getSavedExhibitions())
-        .find(item => item.id === selectedExhibitionId);
+    if (window.CURATOR_TEAM) return editingRecord?.id === selectedExhibitionId ? editingRecord : null;
+    return getSavedExhibitions().find(item => item.id === selectedExhibitionId);
 }
+
+function cloudStatus(text, detail = text) {
+    const badge = document.getElementById('cloudSaveIndicator');
+    if (badge) {
+        badge.hidden = !text;
+        badge.textContent = text;
+        badge.title = detail;
+    }
+    const status = document.getElementById('saveStatus');
+    if (status) status.textContent = detail;
+}
+function isGuestSession() {
+    return window.CURATOR_ROLE === 'guest';
+}
+function setCloudBaseline(record, json) {
+    editingRecord = record ? { ...record } : null;
+    lastCloudJson = json;
+    pendingCloudJson = null;
+    guestDraft = false;
+    cloudExhibitionConflict = false;
+    cloudStatus(record && window.CURATOR_ROLE !== 'viewer' ? (isGuestSession() ? '別名保存のみ' : '共有済み') : '');
+}
+function warnConflict() {
+    cloudExhibitionConflict = true;
+    cloudStatus('更新競合', '他の変更があります。編集中の内容は別名保存で残せます。');
+}
+let leavingAfterConfirmation = false;
+window.addEventListener('beforeunload', event => {
+    if (leavingAfterConfirmation) return;
+    if (!pendingCloudJson && !cloudWrite && !exhibitionWriteBusy && !guestDraft && !window.hasPendingLighting?.()) return;
+    event.preventDefault();
+    event.returnValue = '';
+});
+window.addEventListener('online', () => { if (pendingCloudJson && !exhibitionWriteBusy) flushCloudSave(); });
 
 function canEditSharedExhibitions() {
     return canEditSharedVenue() || Boolean(window.CURATOR_USER && window.CURATOR_TEAM && window.CURATOR_ROLE === 'guest');
@@ -51,48 +91,89 @@ function refreshCloudExhibitions() {
 }
 
 function queueCloudExhibitionSave(json) {
-    if (!canEditSharedExhibitions() || !selectedExhibitionId || cloudExhibitionConflict || exhibitionWriteBusy) return;
-    const exhibitionId = selectedExhibitionId;
+    const record = getActiveExhibitionRecord();
+    if (!window.CURATOR_TEAM || !record || !canEditSharedExhibitions()) return;
+    if (isGuestSession()) {
+        guestDraft = json !== lastCloudJson;
+        cloudStatus(guestDraft ? '未共有' : '別名保存のみ', 'ゲストの変更は別名保存で共有できます。');
+        return;
+    }
     if (cloudExhibitionSaveTimer) clearTimeout(cloudExhibitionSaveTimer);
     cloudExhibitionSaveTimer = null;
-    const source = cloudExhibitionCache.find(item => item.id === exhibitionId);
-    if (!source || (JSON.parse(json).exhibitionTitle || '').trim() !== source.title.trim()) return;
-    cloudExhibitionSaveTimer = setTimeout(async () => {
+    pendingCloudJson = !cloudWrite && !exhibitionWriteBusy && json === lastCloudJson ? null : json;
+    if (cloudExhibitionConflict) return warnConflict();
+    if (!pendingCloudJson) return cloudStatus('共有済み');
+    cloudStatus('未共有', '端末で編集中。チームへの保存待ちです。');
+    cloudExhibitionSaveTimer = setTimeout(() => {
         cloudExhibitionSaveTimer = null;
-        const record = cloudExhibitionCache.find(item => item.id === exhibitionId);
-        if (!record) return;
-        const parsed = JSON.parse(json);
-        const nextTitle = record.title;
-        parsed.exhibitionTitle = nextTitle;
-        const updatedAt = new Date().toISOString();
-        const { data: updated, error } = await window.curatorSupabase.from('exhibitions').update({
-            title: nextTitle,
-            data: parsed,
-            updated_by: window.CURATOR_USER.id,
-            updated_at: updatedAt
-        }).eq('id', exhibitionId).eq('team_id', window.CURATOR_TEAM.id)
-            .eq('updated_at', record.updated_at).select('id, updated_at').maybeSingle();
-        if (error) {
-            console.error('共有レイアウト図の自動保存に失敗しました:', error);
-            const status = document.getElementById('saveStatus');
-            if (status) status.textContent = '共有保存に失敗しました。ネットワークを確認してください。';
-            return;
-        }
-        if (!updated) {
-            cloudExhibitionConflict = true;
-            await refreshCloudExhibitions();
-            const status = document.getElementById('saveStatus');
-            if (status) status.textContent = '他のメンバーが先に更新しました。最新のレイアウト図を再読み込みしてください。';
-            return;
-        }
-        record.data = parsed;
-        record.title = nextTitle;
-        record.updated_at = updated.updated_at;
-        refreshExhibitionList(false);
-        const status = document.getElementById('saveStatus');
-        if (status) status.textContent = `「${nextTitle}」をチームに自動保存しました`;
+        if (!exhibitionWriteBusy) return flushCloudSave();
     }, 900);
 }
+
+// 通信中の編集は最新のスナップショットだけを次の送信に回す。
+async function flushCloudSave() {
+    if (cloudExhibitionSaveTimer) clearTimeout(cloudExhibitionSaveTimer);
+    cloudExhibitionSaveTimer = null;
+    if (cloudWrite) return cloudWrite.catch(() => false);
+    if (cloudExhibitionConflict) return false;
+    if (!pendingCloudJson) return true;
+    cloudWrite = (async () => {
+        while (pendingCloudJson) {
+            const record = getActiveExhibitionRecord();
+            if (!record || !canEditSharedVenue()) return false;
+            const json = pendingCloudJson;
+            const data = JSON.parse(json);
+            if ((data.exhibitionTitle || '').trim() !== record.title.trim()) {
+                cloudStatus('未共有', '展覧会名を確認して保存してください。');
+                return false;
+            }
+            cloudStatus('共有保存中');
+            const { data: updated, error } = await window.curatorSupabase.from('exhibitions')
+                .update({ data, updated_by: window.CURATOR_USER.id, updated_at: new Date().toISOString() })
+                .eq('id', record.id).eq('team_id', window.CURATOR_TEAM.id)
+                .eq('updated_at', record.updated_at).select('id, updated_at').maybeSingle();
+            if (error) throw error;
+            if (!updated) { warnConflict(); return false; }
+            Object.assign(record, { data, updated_at: updated.updated_at });
+            lastCloudJson = json;
+            if (pendingCloudJson === json) pendingCloudJson = null;
+            cloudExhibitionCache = [record, ...cloudExhibitionCache.filter(item => item.id !== record.id)];
+            refreshExhibitionList(false);
+        }
+        cloudStatus('共有済み');
+        return true;
+    })();
+    try { return await cloudWrite; }
+    catch (error) {
+        console.error('共有保存に失敗しました。', error);
+        cloudStatus('未共有', '共有保存に失敗しました。通信復旧後に再保存してください。');
+        return false;
+    } finally { cloudWrite = null; }
+}
+
+async function prepareExhibitionSwitch() {
+    window.flushPendingItemEditHistory?.();
+    window.flushPendingLightingEdit?.();
+    if (guestDraft || cloudExhibitionConflict) {
+        return confirm('共有していない変更を破棄して切り替えますか？ 残す場合はキャンセル後に別名保存してください。');
+    }
+    return flushCloudSave();
+}
+
+// サインアウト後には送信できないので、認証が残っている間に確定する。
+window.prepareExhibitionLogout = async () => {
+    if (exhibitionWriteBusy || isTransitioning || isUndoRedoOperation || window.isCombinedPdfBusy) {
+        alert('図面の処理が完了してからログアウトしてください。');
+        return false;
+    }
+    window.flushPendingItemEditHistory?.();
+    window.flushPendingLightingEdit?.();
+    const saved = await flushCloudSave();
+    if ((!saved || guestDraft || window.hasPendingLighting?.()) &&
+        !confirm('未共有の変更があります。変更を破棄してログアウトしますか？')) return false;
+    leavingAfterConfirmation = true;
+    return true;
+};
 
 function getSavedExhibitions() {
     try {
@@ -128,17 +209,27 @@ function refreshExhibitionList(fetchCloud = true) {
             select.appendChild(option);
         });
     select.value = selectedExhibitionId;
-    if (select.value !== selectedExhibitionId) selectedExhibitionId = '';
+    if (!window.CURATOR_TEAM && select.value !== selectedExhibitionId) selectedExhibitionId = '';
     window.refreshExhibitionSaveUi?.();
     window.refreshExhibitionDialogList?.();
 }
 
 async function saveExhibitionSnapshot(options = {}) {
-    if (exhibitionWriteBusy) return;
+    if (exhibitionWriteBusy || isTransitioning || isUndoRedoOperation || window.isCombinedPdfBusy) return;
+    window.flushPendingItemEditHistory?.();
+    window.flushPendingLightingEdit?.();
     exhibitionWriteBusy = true;
     window.refreshExhibitionSaveUi?.();
-    try { return await persistExhibitionSnapshot(options); }
-    finally { exhibitionWriteBusy = false; window.refreshExhibitionSaveUi?.(); }
+    let saved;
+    try {
+        if (cloudWrite) await cloudWrite.catch(() => false);
+        saved = await persistExhibitionSnapshot(options);
+        return saved;
+    } finally {
+        exhibitionWriteBusy = false;
+        if (saved && pendingCloudJson) queueCloudExhibitionSave(pendingCloudJson);
+        window.refreshExhibitionSaveUi?.();
+    }
 }
 
 async function persistExhibitionSnapshot(options = {}) {
@@ -153,6 +244,10 @@ async function persistExhibitionSnapshot(options = {}) {
         return;
     }
     const source = getActiveExhibitionRecord();
+    if (window.CURATOR_TEAM && isGuestSession() && selectedExhibitionId && !options.saveAs) {
+        cloudStatus('別名保存のみ', '変更は別名保存で共有できます。');
+        return;
+    }
     const saveAs = !source || options.saveAs === true;
     const records = window.CURATOR_TEAM ? cloudExhibitionCache : getSavedExhibitions();
     if(options.saveAs === true && records.some(item=>item.title.trim()===title)) {
@@ -193,7 +288,9 @@ async function persistExhibitionSnapshot(options = {}) {
             updated_by: window.CURATOR_USER.id,
             updated_at: new Date().toISOString()
         };
-        const existing = cloudExhibitionCache.find(item => item.id === id);
+        const existing = saveAs ? null : source;
+        const previousPending = pendingCloudJson;
+        cloudStatus('共有保存中');
         const query = existing
             ? window.curatorSupabase.from('exhibitions').update({
                 title: record.title,
@@ -202,14 +299,15 @@ async function persistExhibitionSnapshot(options = {}) {
                 updated_at: record.updated_at
             }).eq('id', id).eq('team_id', record.team_id).eq('updated_at', existing.updated_at).select('id, updated_at').maybeSingle()
             : window.curatorSupabase.from('exhibitions').insert(record).select('id, updated_at').maybeSingle();
-        const { data: savedRecord, error } = await query;
+        const { data: savedRecord, error } = await Promise.resolve(query).catch(error => ({ error }));
         if (error) {
+            cloudStatus('未共有', '共有保存に失敗しました。再保存してください。');
             console.error('共有展覧会の保存に失敗しました:', error);
             alert('共有保存に失敗しました。ネットワークとデータベース設定を確認してください。');
             return;
         }
         if (!savedRecord) {
-            cloudExhibitionConflict = true;
+            warnConflict();
             await refreshCloudExhibitions();
             alert('他のメンバーが先に更新しました。最新のレイアウト図を読み込んでから、もう一度保存してください。');
             return;
@@ -217,12 +315,14 @@ async function persistExhibitionSnapshot(options = {}) {
         record.updated_at = savedRecord.updated_at;
         selectedExhibitionId = id;
         titleInput.value = title;
-        cloudExhibitionConflict = false;
+        const newer = pendingCloudJson !== previousPending ? pendingCloudJson : null;
+        setCloudBaseline(record, snapshot);
+        if (newer) pendingCloudJson = JSON.stringify({ ...JSON.parse(newer), exhibitionTitle: title });
         if (source && source.title !== title) window.rebaseExhibitionHistoryTitle?.(source.title, title);
         if (draftTitle && draftTitle !== source?.title && draftTitle !== title) window.rebaseExhibitionHistoryTitle?.(draftTitle, title);
         cloudExhibitionCache = [record, ...cloudExhibitionCache.filter(item => item.id !== id)];
         // 共有保存が成功していれば、端末側の容量不足で失敗扱いにしない。
-        try { editorStorage.setItem(STORAGE_KEY, snapshot); }
+        try { editorStorage.setItem(STORAGE_KEY, pendingCloudJson || snapshot); }
         catch (error) { console.warn('共有保存後の端末への控えを保存できませんでした:', error); }
         refreshExhibitionList(false);
         const status = document.getElementById('saveStatus');
@@ -263,7 +363,6 @@ async function loadExhibitionSnapshot(id) {
     if (!record) return;
     window.flushPendingItemEditHistory?.();
     const previous = getSerializedCanvasData();
-    const previousVenue = activeVenueId;
     isUndoRedoOperation = true;
     try {
         const data = typeof record.data === 'string' ? JSON.parse(record.data) : { ...record.data };
@@ -271,8 +370,9 @@ async function loadExhibitionSnapshot(id) {
         if (!await window.refreshTeamFloorScale?.(venueOf(data))) {
             return alert('会場の縮尺設定を読み込めません。公募展の場合はSupabaseの会場別縮尺設定を確認してください。');
         }
+        await window.refreshSharedLighting?.();
         if (!await applyStateData(JSON.stringify(data))) {
-            if (activeVenueId !== previousVenue || !window.isDiagramReady?.()) await applyStateData(previous);
+            await applyStateData(previous);
             return alert('展覧会の図面を読み込めませんでした。');
         }
         if (cloudExhibitionSaveTimer) { clearTimeout(cloudExhibitionSaveTimer); cloudExhibitionSaveTimer = null; }
@@ -281,7 +381,8 @@ async function loadExhibitionSnapshot(id) {
         historyStack = [getSerializedCanvasData()];
         redoStack = [];
         updateUndoRedoButtons();
-        saveLocalStorage();
+        if (window.CURATOR_TEAM) setCloudBaseline(record, historyStack[0]);
+        saveLocalStorage(historyStack[0], false);
         window.applyCuratorRoleRestrictions?.();
         const status = document.getElementById('saveStatus');
         if (status) status.innerText = `「${record.title}」を読み込みました`;
@@ -294,7 +395,7 @@ async function loadExhibitionSnapshot(id) {
 }
 
 async function deleteExhibitionSnapshot() {
-    if (exhibitionWriteBusy || window.CURATOR_ROLE === 'viewer') return;
+    if (exhibitionWriteBusy || isGuestSession() || window.CURATOR_ROLE === 'viewer' || isUndoRedoOperation || isTransitioning || cloudWrite) return;
     const targetId = document.getElementById('savedExhibitions')?.value || selectedExhibitionId;
     if (!targetId) {
         alert('削除する展覧会を選択してください。');
@@ -306,9 +407,21 @@ async function deleteExhibitionSnapshot() {
     if (!record || !confirm(`「${record.title}」の保存データを削除しますか？`)) return;
     if (window.CURATOR_TEAM) {
         if (!canEditSharedExhibitions()) return alert('閲覧者は展覧会を削除できません。');
-        const { error } = await window.curatorSupabase.from('exhibitions')
-            .delete().eq('id', targetId).eq('team_id', window.CURATOR_TEAM.id);
-        if (error) return alert('共有展覧会を削除できませんでした。');
+        const base = targetId === selectedExhibitionId ? getActiveExhibitionRecord() : record;
+        if (!base || cloudExhibitionConflict || !canEditSharedVenue()) return alert('履歴から最新の図面を開き直してください。');
+        exhibitionWriteBusy = true;
+        window.refreshExhibitionSaveUi?.();
+        try {
+            const { data, error } = await window.curatorSupabase.from('exhibitions')
+                .delete().eq('id', targetId).eq('team_id', window.CURATOR_TEAM.id)
+                .eq('updated_at', base.updated_at).select('id').maybeSingle();
+            if (error || !data) return alert('削除できません。変更や権限を確認してください。');
+            if (selectedExhibitionId === targetId) setCloudBaseline(null, null);
+        } finally {
+            exhibitionWriteBusy = false;
+            if (pendingCloudJson) queueCloudExhibitionSave(pendingCloudJson);
+            window.refreshExhibitionSaveUi?.();
+        }
         cloudExhibitionCache = cloudExhibitionCache.filter(item => item.id !== targetId);
         if (selectedExhibitionId === targetId) selectedExhibitionId = '';
         refreshExhibitionList(false);

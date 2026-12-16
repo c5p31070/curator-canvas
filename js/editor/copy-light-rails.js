@@ -63,8 +63,9 @@
             }));
             const next = { ...venueLightingData, [targetId]: { objects: [...kept, ...copies] } };
             // Persist first so a storage failure leaves the existing venue intact.
-            editorStorage.setItem(VENUE_LIGHTING_KEY, JSON.stringify(next));
+            editorStorage.setItem(lightingStorageKey(), JSON.stringify(next));
             venueLightingData = next;
+            window.queueVenueLighting?.(targetId);
             if (replace) targetPlan.objects = targetPlan.objects.filter(object => !isSpotOnReplacedRail(object));
             targetPlan = window.prepareFloorLighting(targetPlan, targetId);
             delete targetPlan.backgroundImage;

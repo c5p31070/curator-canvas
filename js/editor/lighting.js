@@ -58,8 +58,11 @@ function loadVenueLightingData() {
     } catch (error) { console.warn('会場照明設定を読み込めませんでした。', error); return {}; }
 }
 
+function lightingStorageKey() {
+    return window.CURATOR_TEAM ? VENUE_LIGHTING_KEY + '_' + window.CURATOR_TEAM.id : VENUE_LIGHTING_KEY;
+}
 function persistVenueLighting() {
-    try { editorStorage.setItem(VENUE_LIGHTING_KEY, JSON.stringify(venueLightingData)); }
+    try { editorStorage.setItem(lightingStorageKey(), JSON.stringify(venueLightingData)); }
     catch (error) { console.warn('会場照明設定を保存できませんでした。', error); }
     window.refreshVenuePresetList?.();
     window.refreshLightRailCopyControls?.();
@@ -68,12 +71,16 @@ window.getVenueLightingData = () => JSON.parse(JSON.stringify(Object.fromEntries
     Object.entries(venueLightingData).filter(([id]) => isVenueFloor(id)))));
 window.applyVenueLightingHistory = state => {
     if (!isAdminMode || lightingReadOnly() || !state.venueLightingData) return;
+    const previous = venueLightingData;
     venueLightingData = {
         ...Object.fromEntries(Object.entries(venueLightingData).filter(([id]) => !isVenueFloor(id))),
         ...JSON.parse(JSON.stringify(Object.fromEntries(
             Object.entries(state.venueLightingData).filter(([id]) => isVenueFloor(id)))))
     };
     persistVenueLighting();
+    for (const id of Object.keys(FLOOR_PLANS)) {
+        if (JSON.stringify(previous[id]) !== JSON.stringify(venueLightingData[id])) window.queueVenueLighting?.(id);
+    }
 };
 window.restoreVenueLightingData = state => {
     Object.keys(FLOOR_PLANS).forEach(id => {
@@ -95,6 +102,7 @@ window.persistLightingEquipmentChange = object => {
             .map(obj => ({ ...obj.toObject(getCustomProperties()), lightOn: true, visible: true }))
     };
     persistVenueLighting();
+    window.queueVenueLighting?.(selectedFloorId);
 };
 window.prepareFloorLighting = (plan, floorId) => {
     const existing = plan.objects || [];

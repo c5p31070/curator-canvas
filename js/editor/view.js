@@ -406,7 +406,7 @@ async function handleFloorSelectChange(floorId, skipSave = false, mode = 'floor'
     floorPlanJsonData = floorPlanData[floorId].json;
     cachedBackgroundImage = floorBackgroundImages.get(floorId) || null;
     const loaded = await switchViewMode(mode, true, null, true);
-    if (loaded && !skipSave) saveState();
+    if (loaded && !skipSave) saveState(false);
 }
 
 // ------------------------------------------------------------
@@ -590,7 +590,7 @@ async function switchViewMode(
     }
 
     if (!skipSave) {
-        saveState();
+        saveState(false);
     }
 
     if (callback) {
@@ -1020,6 +1020,7 @@ document.addEventListener('DOMContentLoaded', async function() {
                 showDiagramStatus('チーム共通の固定壁を取得できません。Supabaseの共通壁設定SQLと通信状態を確認して再試行してください。', true);
                 return;
             }
+            await window.refreshSharedLighting?.();
             const loaded = await switchViewMode(currentViewMode, true, null, true);
             if (loaded && !initialDiagramLoaded) {
                 initialDiagramLoaded = true;

@@ -95,7 +95,7 @@ function pdfWallCaptureBounds() {
 
 // 壁の枠や一時的なガイドだけの壁面は、印刷対象に含めません。
 function pdfWallHasContent(wall, objects = canvas.getObjects()) {
-    return Boolean(wall.wallExhibition) || objects.some(object =>
+    return (Boolean(wall.wallExhibition) && (typeof isArtworkTypeVisible !== 'function' || isArtworkTypeVisible('wall-exhibition'))) || objects.some(object =>
         !object.isWallOutline && object.visible !== false && !object.excludeFromExport);
 }
 
@@ -310,11 +310,16 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
 
 
     // ====================================================
-    // 平面図上のオブジェクトを分類
+    // 平面図と壁面図の一覧を共通化し、リンク済み作品だけを重複排除する
     // ====================================================
 
-    floorObjects.forEach(
-        ({ obj, floorTitle }, index) => {
+    const linkedWorks = new Set();
+    function collectPdfItem({ obj, floorTitle }, index) {
+            if (obj.visible === false || obj.excludeFromExport || obj.isFixture) return;
+            if (obj.isArtwork && obj.fixedWallArtworkId) {
+                if (linkedWorks.has(obj.fixedWallArtworkId)) return;
+                linkedWorks.add(obj.fixedWallArtworkId);
+            }
 
 
             // ------------------------------------------------
@@ -329,10 +334,9 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
                         : null;
 
 
-                const name =
-                    textObj
-                        ? `${obj.isFixture ? '' : `No.${obj.artworkNumber} `}${obj.artworkName || textObj.text} (${floorTitle})`
-                        : `作品 ${index + 1}`;
+                const number = obj.artworkNumber ? `No.${obj.artworkNumber}` : '';
+                const title = obj.artworkName || (number ? '' : textObj?.text || `作品 ${index + 1}`);
+                const name = `${[number, title].filter(Boolean).join(' ')} (${floorTitle})`;
 
 
                 const cmW =
@@ -444,8 +448,8 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
 
             }
 
-        }
-    );
+    }
+    floorObjects.forEach(collectPdfItem);
 
 
     // ====================================================
@@ -508,6 +512,8 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
         // saved walls whose pixel dimensions predate the current scale setting.
         if (!window.isDiagramReady?.() || currentViewMode !== 'wall' || selectedWallInfo.id !== key || !wallOutline) throw new Error(`${wallData.title}を読み込めませんでした。`);
         if (!pdfWallHasContent(wallData)) { done++;continue; }
+        const location = FLOOR_PLANS[selectedFloorId].title + ' / ' + wallData.title;
+        canvas.getObjects().forEach((obj, index) => collectPdfItem({ obj, floorTitle: location }, index));
         const wallScale = Number(wallOutline.height) * Math.abs(Number(wallOutline.scaleY) || 1) / Number(wallData.heightCm);
         const horizontalScale = Number(wallOutline.width) * Math.abs(Number(wallOutline.scaleX) || 1) / Number(wallData.widthCm);
         if (!(Number.isFinite(wallScale) && wallScale > 0 && Number.isFinite(horizontalScale) && horizontalScale > 0)
@@ -523,7 +529,7 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
             floorId: getWallFloorId(wallData),
 
             title: wallData.title || '壁面図',
-            wallExhibition: wallData.wallExhibition,
+            wallExhibition: typeof isArtworkTypeVisible === 'function' && !isArtworkTypeVisible('wall-exhibition') ? null : wallData.wallExhibition,
 
             widthCm:
                 wallData.widthCm,

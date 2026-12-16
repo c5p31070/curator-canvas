@@ -16,6 +16,7 @@
         catch { return null; }
     };
     window.refreshVenuePresetList = () => {
+        window.refreshLightingShareUi?.();
         const select = document.getElementById('venuePresetSelect');
         if (!select) return;
         const floorSelect = document.getElementById('venuePresetFloorSelect');

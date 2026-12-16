@@ -167,6 +167,7 @@
             });
             window.CURATOR_AUTH_READY?.then(() => window.applyCuratorRoleRestrictions?.());
             document.getElementById('btnLogout')?.addEventListener('click', async () => {
+                if (window.prepareExhibitionLogout && !await window.prepareExhibitionLogout()) return;
                 await client.auth.signOut({ scope: window.CURATOR_ROLE === 'guest' ? 'local' : 'global' });
                 location.replace('login.html');
             });

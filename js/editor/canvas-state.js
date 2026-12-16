@@ -126,7 +126,7 @@ function getSerializedCanvasData() {
     return JSON.stringify(data);
 }
 
-function saveLocalStorage(snapshot) {
+function saveLocalStorage(snapshot, share = true) {
     if (window.isDiagramReady && !window.isDiagramReady()) return;
 
     try {
@@ -137,7 +137,11 @@ function saveLocalStorage(snapshot) {
             localSaved = false;
             console.warn('端末の保存容量が不足しています。共有保存は引き続き試みます。', error);
         }
-        queueCloudExhibitionSave(json);
+        if (share && window.CURATOR_TEAM && selectedExhibitionId) {
+            queueCloudExhibitionSave(json);
+            if (!localSaved && pendingCloudJson) cloudStatus('未共有', '端末容量不足。共有保存の完了を確認してください。');
+            return;
+        }
 
         const statusEl = document.getElementById("saveStatus");
         if (statusEl) {
@@ -148,7 +152,7 @@ function saveLocalStorage(snapshot) {
                 second: '2-digit'
             });
 
-            statusEl.innerText = localSaved ? `自動保存済み (${timeStr})`
+            statusEl.innerText = localSaved ? `端末に保存済み (${timeStr})`
                 : '端末への保存に失敗しました。共有保存の完了を確認してください。';
         }
     } catch (e) {
@@ -156,8 +160,8 @@ function saveLocalStorage(snapshot) {
     }
 }
 
-function saveState() {
-    if (window.isVenueWallRendering?.()) return;
+function saveState(share = true) {
+    if (window.isCombinedPdfBusy || window.isVenueWallRendering?.()) return;
     if (window.isDiagramReady && !window.isDiagramReady()) return;
 
     if (
@@ -180,58 +184,38 @@ function saveState() {
 
     updateUndoRedoButtons();
 
-    saveLocalStorage(json);
+    if (share !== false || !window.CURATOR_TEAM) saveLocalStorage(json);
 }
 
-function undo() {
-    if (window.CURATOR_ROLE === 'viewer') return;
-    if (window.isLayoutVariantBusy?.()) return;
+function undo() { return restoreHistoryStep(false); }
+function redo() { return restoreHistoryStep(true); }
 
-    // 編集欄の自動保存待ちがあれば、Undo対象として先に履歴へ確定する。
-    if (typeof window.flushPendingItemEditHistory === 'function') {
-        window.flushPendingItemEditHistory();
-    }
+async function restoreHistoryStep(forward) {
+    if (window.CURATOR_ROLE === 'viewer' || isTransitioning || isUndoRedoOperation ||
+        exhibitionWriteBusy || window.isCombinedPdfBusy || window.isLayoutVariantBusy?.()) return;
+    window.flushPendingItemEditHistory?.();
     window.flushPendingLightingEdit?.();
-
-    if (historyStack.length <= 1) {
-        return;
-    }
-
+    const target = forward ? redoStack.at(-1) : historyStack.at(-2);
+    if (!target) return;
+    const previous = getSerializedCanvasData();
     isUndoRedoOperation = true;
-
-    const currentState = historyStack.pop();
-    redoStack.push(currentState);
-    const prevState = historyStack[historyStack.length - 1];
-    window.applyVenueLightingHistory?.(JSON.parse(prevState));
-
-    applyStateData(prevState, function() {
+    updateUndoRedoButtons(true);
+    try {
+        window.applyVenueLightingHistory?.(JSON.parse(target));
+        if (!await applyStateData(target)) {
+            window.applyVenueLightingHistory?.(JSON.parse(previous));
+            const restored = await applyStateData(previous);
+            alert(restored ? '履歴を復元できなかったため、操作前の状態に戻しました。' : '履歴を復元できません。保存せずに図面を開き直してください。');
+            return;
+        }
+        if (forward) historyStack.push(redoStack.pop());
+        else redoStack.push(historyStack.pop());
+        saveLocalStorage();
+    } finally {
         isUndoRedoOperation = false;
         updateUndoRedoButtons();
-        saveLocalStorage();
-    });
-}
-
-function redo() {
-    if (window.CURATOR_ROLE === 'viewer') return;
-    if (window.isLayoutVariantBusy?.()) return;
-    window.flushPendingLightingEdit?.();
-
-    if (redoStack.length === 0) {
-        return;
+        window.applyCuratorRoleRestrictions?.();
     }
-
-    isUndoRedoOperation = true;
-
-    const nextState = redoStack.pop();
-    window.applyVenueLightingHistory?.(JSON.parse(nextState));
-
-    historyStack.push(nextState);
-
-    applyStateData(nextState, function() {
-        isUndoRedoOperation = false;
-        updateUndoRedoButtons();
-        saveLocalStorage();
-    });
 }
 
 // ============================================================
@@ -340,23 +324,14 @@ async function applyStateData(jsonString, callback) {
 // Undo / Redoボタン更新
 // ============================================================
 
-function updateUndoRedoButtons() {
+function updateUndoRedoButtons(restoring = false) {
 
-    const btnUndo =
-        document.getElementById("btnUndo");
-
-    const btnRedo =
-        document.getElementById("btnRedo");
-
-    if (btnUndo) {
-        btnUndo.disabled =
-            historyStack.length <= 1;
-    }
-
-    if (btnRedo) {
-        btnRedo.disabled =
-            redoStack.length === 0;
-    }
+    const locked = restoring || window.CURATOR_ROLE === 'viewer';
+    const undoButton = document.getElementById('btnUndo') || document.querySelector?.('[data-action="undo"]');
+    const redoButton = document.getElementById('btnRedo') || document.querySelector?.('[data-action="redo"]');
+    // 未確定の入力はUndoを押した時点で履歴化するため、最初の編集でも押せる状態を保つ。
+    if (undoButton) undoButton.disabled = locked;
+    if (redoButton) redoButton.disabled = locked || !redoStack.length;
 }
 
 // ============================================================
