@@ -42,6 +42,32 @@ ctx.applyArtworkDimensions(small,.5);
 assert.equal(body.height,1);
 assert.equal(small.cmDepth,2);
 
+// 表示上の最低厚みと、実寸・当たり判定の高さを分けて確認する。
+{
+    const ui={currentViewMode:'floor',getArtworkAppearance:()=>({text:'#000'})};
+    ui.window=ui;
+    vm.runInNewContext(read('artwork-numbers'),ui);
+    ui.getArtworkNumber=()=>1;
+    for (const displayType of ['wall','hanging-panel','floor','sculpture']) {
+        const rect={type:'rect',width:40,height:1,getCenterPoint:()=>({x:0,y:0}),_renderPaintInOrder(){}};
+        const label={set,width:20,height:10,initDimensions(){}};
+        const work={...small,displayType,item:i=>i?label:rect};
+        ui.refreshArtworkNumberLabel(work);
+        if (['wall','hanging-panel'].includes(displayType)) {
+            let painted;
+            const draw={beginPath(){},rect(x,y,w,h){painted=h;}};
+            rect._render(draw);
+            assert.equal(painted,8);
+            near(label.scaleY,.64);
+            assert.equal(work.height,1);
+            assert.equal(rect.height,1);
+            rect.height=12;
+            rect._render(draw);
+            assert.equal(painted,12);
+        } else assert.equal(rect._render,undefined);
+    }
+}
+
 const link = id => ({isArtwork:true,displayType:'wall',fixedWallId:'w',fixedWallArtworkId:id,
     cmWidth:40,cmHeight:80,cmDepth:4,artworkCenterHeightCm:150});
 const wall = ctx.wallPlanJsonData.w = {widthCm:400,heightCm:400,json:JSON.stringify({objects:[

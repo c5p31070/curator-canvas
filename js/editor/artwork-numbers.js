@@ -44,11 +44,24 @@
             return previous !== object.artworkNumber || previousId !== object.artworkCatalogId;
         });
     };
+    // 平面図の絵画は描画だけ旧来の最低8pxに広げ、壁への吸着や実寸計算には元の厚みを使う。
+    function paintFloorPanel(ctx) {
+        const height = Math.max(8, this.height);
+        ctx.beginPath();
+        ctx.rect(-this.width / 2, -height / 2, this.width, height);
+        this._renderPaintInOrder(ctx);
+    }
+
     window.refreshArtworkNumberLabel = object => {
         if (!object?.isArtwork || object.isFixture) return;
         const label = object.item?.(1);
         const body = object.item?.(0);
         if (!label || !body) return;
+        const panel = currentViewMode === 'floor' && body.type === 'rect' &&
+            (object.displayType === 'wall' || object.displayType === 'hanging-panel');
+        if (panel) body._render = paintFloorPanel;
+        else if (body._render === paintFloorPanel) delete body._render;
+        body.dirty = true;
         label.set({
             text: `No.${window.getArtworkNumber(object)}`,
             fontSize: 9, fontWeight: 'normal', fontFamily: 'sans-serif',
@@ -59,7 +72,7 @@
         const area = currentViewMode === 'wall'
             ? artworkOutlineLabelArea(object.artworkOutline, triangulateArtworkOutline(object.artworkOutline), body.width, body.height) : null;
         const width = area?.size ?? body.width;
-        const height = area?.size ?? body.height;
+        const height = area?.size ?? (panel ? Math.max(8, body.height) : body.height);
         const innerWidth = width - Math.min(2, width * .2);
         const innerHeight = height - Math.min(2, height * .2);
         const fit = Math.min(1, innerWidth / Math.max(1, label.width), innerHeight / Math.max(1, label.height));
