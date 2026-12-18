@@ -1,10 +1,28 @@
-// 展示物に追従する混雑予想半円の形・大きさ・向きと、表示の切り替えを管理します。
+// 展示物に追従する混雑予想範囲の形・大きさ・向きと、表示の切り替えを管理します。
 // Crowd indicator geometry, placement, and visibility.
+
+function usesFloorCrowdArea(artwork) {
+    return artwork.displayType === 'floor' && currentViewMode === 'floor';
+}
 
 function createCrowdSemicircle(artwork, radius, fill, stroke = '#333', strokeWidth = 2) {
     if (!artwork.crowdLinkId) artwork.crowdLinkId = `crowd-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     artwork.crowdRadius = radius;
     const center = artwork.getCenterPoint();
+    if (usesFloorCrowdArea(artwork)) {
+        // 半円と同じ基準の余白をケースの四辺に取り、長辺に引きずられて奥行きが膨らむのを防ぐ。
+        const width = Number(artwork.pxWidth) || artwork.getScaledWidth();
+        const depth = Number(artwork.pxHeight) || artwork.getScaledHeight();
+        const margin = 25 * 1.1 + Math.min(width, depth) * .05;
+        const area = new fabric.Rect({
+            left: center.x, top: center.y, originX: 'center', originY: 'center',
+            width: width + 2 * margin, height: depth + 2 * margin,
+            rx: margin, ry: margin, angle: artwork.angle || 0,
+            fill, stroke, strokeWidth, crowdRadius: radius, crowdLinkId: artwork.crowdLinkId
+        });
+        configureCrowdCircle(area);
+        return area;
+    }
     const angle = (artwork.angle || 0) * Math.PI / 180;
     const nx = -Math.sin(angle), ny = Math.cos(angle);
     const tx = -ny, ty = nx;
@@ -48,6 +66,11 @@ function positionCrowdSemicircle(artwork) {
     const crowd = artwork?.crowdCircle;
     if (!crowd) return;
     const center = artwork.getCenterPoint();
+    if (usesFloorCrowdArea(artwork)) {
+        crowd.set({ left: center.x, top: center.y, angle: artwork.angle || 0 });
+        crowd.setCoords();
+        return;
+    }
     const angle = (artwork.angle || 0) * Math.PI / 180;
     const nx = -Math.sin(angle), ny = Math.cos(angle);
     const radius = crowd.crowdRadius || 40;

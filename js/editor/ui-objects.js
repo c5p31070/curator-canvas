@@ -725,17 +725,13 @@ function initializeObjectControlsUi() {
 
                     circle.sendToBack();
 
-                    if (canvas.backgroundImage) {
+                    if (canvas.backgroundImage && !usesFloorCrowdArea(activeObj)) {
                         circle.bringForward();
                     }
 
-                    activeObj.crowdCircle =
-                        circle;
-
-                    activeObj.crowdCountValue =
-                        count;
-
+                    activeObj.crowdCircle = circle;
                 }
+                activeObj.crowdCountValue = Math.max(0, count);
 
                 canvas.renderAll();
 

@@ -877,7 +877,7 @@
                     <h2>混雑予測</h2>
 
                 <p class="field-note field-note-tight">
-                    選択中の作品の直前に滞留する人数を入力（15人で赤）
+                    床置きは全周、壁面展示は正面に表示（15人以上で赤）
                 </p>
 
                 <div class="form-group">
@@ -896,7 +896,7 @@
                 </div>
 
                 <button id="updateCrowd" class="btn btn-warning">
-                    混雑円を更新
+                    混雑範囲を更新
                 </button>
 
             </div>
@@ -955,7 +955,7 @@
                     <button class="tool-icon" type="button" data-tool="lighting" title="照明" aria-label="照明"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18m-9 0v3m-4 1h8v4H8z"/><path class="tool-icon-detail" d="m8 15-3 5m7-5v5m4-5 3 5"/></svg><span class="tool-label">照明</span></button>
                     <button class="tool-icon" type="button" data-action="light-visibility" title="照明表示の切り替え" aria-label="照明表示の切り替え" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16M9 4v4h6V4M8 8h8l-2 6h-4z"/><path class="tool-icon-detail" d="m7 17-2 3m7-3v3m5-3 2 3"/><path class="tool-icon-off" d="m3 21 18-18"/></svg><span class="tool-label">照明表示</span></button>
                     <button class="tool-icon" type="button" data-tool="edit" aria-label="項目編集" data-tooltip="選択した展示物やピンを編集します。変更は自動保存されます。"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3H3v4m14-4h4v4M3 17v4h4m14-4v4h-4M7 8h10M7 16h10"/><path class="tool-icon-detail" d="M10 6v4m4 4v4"/></svg><span class="tool-label">編集</span></button>
-                    <button class="tool-icon" type="button" data-tool="crowd" aria-label="混雑予測" data-tooltip="選択した作品の正面に表示する混雑人数を設定します。"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a9 9 0 0 1 18 0H3zM8 21h8"/><path class="tool-icon-detail" d="M8 14h.1m7.9 0h.1m-4.1-3h.1m-.1 4h.1"/></svg><span class="tool-label">混雑</span></button>
+                    <button class="tool-icon" type="button" data-tool="crowd" aria-label="混雑予測" data-tooltip="選択した作品の混雑人数を設定します。"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a9 9 0 0 1 18 0H3zM8 21h8"/><path class="tool-icon-detail" d="M8 14h.1m7.9 0h.1m-4.1-3h.1m-.1 4h.1"/></svg><span class="tool-label">混雑</span></button>
                     <button class="tool-icon" type="button" data-action="crowd-visibility" title="混雑表示の切り替え" aria-label="混雑表示の切り替え" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a9 9 0 0 1 18 0H3z"/><path class="tool-icon-detail" d="M8 14h.1m7.9 0h.1m-4.1-3h.1"/><path class="tool-icon-off" d="m3 21 18-18"/></svg><span class="tool-label">混雑表示</span></button>
                 </div>
                 <div class="tool-group tool-group-history">

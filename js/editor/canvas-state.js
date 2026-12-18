@@ -412,7 +412,7 @@ function restoreCustomProperties() {
                 const semicircle = createCrowdSemicircle(obj, radius, fill, stroke, strokeWidth);
                 if (!obj.crowdLinkId) obj.crowdLinkId = `crowd-${Date.now()}-${Math.random().toString(36).slice(2)}`;
                 semicircle.crowdLinkId = obj.crowdLinkId;
-                canvas.insertAt(semicircle, Math.max(0, oldIndex), false);
+                canvas.insertAt(semicircle, usesFloorCrowdArea(obj) ? 0 : Math.max(0, oldIndex), false);
                 obj.crowdCircle = semicircle;
             }
         }
