@@ -7,6 +7,7 @@
         'pad-forward': 'forward', 'pad-backward': 'backward', 'pad-left': 'left', 'pad-right': 'right'
     };
     const pressed = new Set();
+    let sprinting = false;
     let scene = null;
     let position = null;
     let yaw = 0;
@@ -31,7 +32,7 @@
         const sideways = Number(active.has('right')) - Number(active.has('left'));
         const length = Math.hypot(forward, sideways);
         if (length > 0) {
-            const distance = 270 * elapsed / length;
+            const distance = 270 * (sprinting ? 2.5 : 1) * elapsed / length;
             position.x = Math.max(0, Math.min(scene.bounds.width,
                 position.x + (Math.cos(yaw) * forward - Math.sin(yaw) * sideways) * distance));
             position.z = Math.max(0, Math.min(scene.bounds.depth,
@@ -43,6 +44,7 @@
 
     function stopInput() {
         pressed.clear();
+        sprinting = false;
         drag = null;
         document.getElementById('perspectiveCanvas')?.classList.remove('is-looking');
         document.querySelectorAll('[data-perspective-move]').forEach(button => button.classList.remove('is-moving'));
@@ -66,6 +68,7 @@
         dialog.addEventListener('keydown', event => {
             // Keep editor shortcuts from modifying the underlying plan.
             event.stopPropagation();
+            sprinting = event.shiftKey;
             if (!scene || event.ctrlKey || event.metaKey || event.altKey ||
                 event.target.closest('input, textarea, select, [contenteditable="true"]') || !actions[event.code]) return;
             event.preventDefault();
@@ -74,6 +77,7 @@
         });
         dialog.addEventListener('keyup', event => {
             event.stopPropagation();
+            sprinting = event.shiftKey;
             if (!actions[event.code]) return;
             event.preventDefault();
             pressed.delete(event.code);
