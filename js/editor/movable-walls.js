@@ -142,7 +142,7 @@
         const scale = configuredScale ?? 0.5;
         const width = wall.cmWidth * scale, depth = wall.cmDepth * scale;
         wall.cmHeight = venueMovableWallDefaults(wall.movableFloorId || selectedFloorId).height;
-        const locked = !canEdit() || Boolean(wall.movableWallSlotId);
+        const locked = !canEdit() || Boolean(wall.movableWallSlotId || wall.placementLocked);
         wall.item(0).set({ width, height: depth, fill: '#30373d', stroke: '#171d22' });
         const label = wall.item(1);
         // Keep the name readable even on thin walls without enlarging the
@@ -295,12 +295,56 @@
     }
     window.addMovableWallFromLine = placement => addWall(placement);
 
+    // 壁面図の作品中心は、平面図と連動する場合は壁幅に対する比率で保存されている。
+    const faceCache = new WeakMap();
+    function faceContents(face) {
+        if (!face?.json) return null;
+        const cached = faceCache.get(face);
+        if (cached?.raw === face.json && typeof face.json === 'string') return cached;
+        const plan = typeof face.json === 'string' ? JSON.parse(face.json) : face.json;
+        const frame = plan.objects.find(o=>o.isWallOutline);
+        const width = frame?.width * Math.abs(frame?.scaleX || 1);
+        const works = plan.objects.filter(o=>o.isArtwork && !o.isFixture);
+        const linked = new Map(works.filter(o=>o.fixedWallArtworkId).map(o=>[o.fixedWallArtworkId,o]));
+        const data = {raw:face.json,frame,width,works,linked};
+        faceCache.set(face,data);
+        return data;
+    }
+
+    function canResizeFaces(wall,data) {
+        for (const [side,id] of faceDefinitions(wall)) {
+            const face = wallPlanJsonData[id];
+            const width = ['left','right'].includes(side) ? data.depth : data.width;
+            if (!face || width >= face.widthCm) continue;
+            let contents;
+            try { contents = faceContents(face); }
+            catch { alert('壁面図を読み込めないため、寸法変更を中止しました。'); return false; }
+            if (!contents?.works.length) continue;
+            if (!(contents.width > 0)) {
+                alert('壁面図で壁の寸法を確認してください。');
+                return false;
+            }
+            for (const o of contents.works) {
+                const fraction = (o.left - contents.frame.left) / contents.width;
+                const x = fraction * width;
+                const angle = (o.angle || 0)*Math.PI/180;
+                const half = (Math.abs(Math.cos(angle)*o.cmWidth) + Math.abs(Math.sin(angle)*o.cmHeight))/2;
+                if (!(x >= half-1e-6 && x <= width-half+1e-6)) {
+                    alert(face.title+'の作品 '+(o.artworkNumber ? 'No.'+o.artworkNumber : o.artworkName || '')+' が収まりません。作品位置または壁の寸法を確認してください。');
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     function updateWall() {
         if (!selected || !canEdit() || isTransitioning) return;
         const data = parameters();
         if (!data) return;
         const slot = window.getChosenMovableWallSlot?.();
         if (slot && window.isMovableWallSlotOccupied(slot.id, selected)) return alert('この固定位置には既に壁があります。');
+        if (!canResizeFaces(selected,data)) return;
         // 線で描いた壁は長さを直しても、描き始めた端を動かさない。
         const start = !slot && selected.movableWallLengthAnchor === 'start'
             ? window.getMovableWallDrawingEnds?.(selected)?.start : null;
@@ -323,6 +367,7 @@
             selected.setCoords();
         }
         registerFaces(selected);
+        window.followMovableWall(selected);
         refreshPanel(selected);
         canvas.requestRenderAll();
         saveState();
@@ -370,7 +415,7 @@
         // Null IDs are serialized with the wall; resizing or loading cannot
         // recreate a disabled face. Undo restores its ID and full layout.
         wall[key] = unused ? null : `movable_${wall.movableWallId}_${face}`;
-        if (unused) delete wallPlanJsonData[id];
+        if (unused) removeFace(id);
         registerFaces(wall);
         selectWallForCurrentFloor();
         updateWallDropdownOptions();
@@ -381,8 +426,14 @@
 
     window.confirmMovableWallRemoval = walls => !walls.length || confirm(
         `移動壁 ${walls.length}台と、対応する全壁面の配置データを削除しますか？`);
+    function removeFace(id) {
+        for (const obj of canvas.getObjects()) {
+            if (obj.isArtwork && obj.fixedWallId === id) obj.fixedWallId = obj.fixedWallArtworkId = null;
+        }
+        delete wallPlanJsonData[id];
+    }
     window.removeMovableWallFaces = walls => {
-        walls.filter(wall => wall.isMovableWall).forEach(wall => linkedFaces(wall).forEach(id => delete wallPlanJsonData[id]));
+        walls.filter(wall => wall.isMovableWall).forEach(wall => linkedFaces(wall).forEach(removeFace));
         window.applyVenueWallsToPlans?.();
         if (!wallPlanJsonData[selectedWallInfo.id]) {
             const id = Object.keys(wallPlanJsonData)[0];
@@ -420,8 +471,9 @@
         if (!body) return [];
         const wallWidth = body.width * Math.abs(wall.scaleX || 1) / 2;
         const wallDepth = body.height * Math.abs(wall.scaleY || 1) / 2;
-        const center = wall.getCenterPoint?.() || { x: wall.left, y: wall.top };
-        const angle = (wall.angle || 0) * Math.PI / 180;
+        const matrix = wall.group ? wall.calcTransformMatrix() : null;
+        const center = matrix ? {x:matrix[4],y:matrix[5]} : wall.getCenterPoint?.() || { x: wall.left, y: wall.top };
+        const angle = matrix ? Math.atan2(matrix[1],matrix[0]) : (wall.angle || 0) * Math.PI / 180;
         const ux = Math.cos(angle), uy = Math.sin(angle), nx = -uy, ny = ux;
         return [
             { id: wall.movableFrontId, tx: ux, ty: uy, nx: -nx, ny: -ny,
@@ -435,6 +487,40 @@
         ].filter(surface => wallPlanJsonData[surface.id]).map(surface => ({ ...surface, center }));
     }
 
+    // 毎回壁面図から絶対位置を求め、回転や往復移動による誤差の蓄積を防ぐ。
+    window.followMovableWall = (target, refresh = true) => {
+        if (currentViewMode !== 'floor' || !target || !canEdit()) return;
+        const walls = target.type === 'activeSelection' ? target.getObjects().filter(o=>o.isMovableWall)
+            : target.isMovableWall ? [target] : [];
+        if (!walls.length) return;
+        const faces = new Map();
+        for (const wall of walls) for (const surface of artworkSurfaces(wall)) faces.set(surface.id,surface);
+        let moved = false;
+        for (const obj of canvas.getObjects()) {
+            const s = faces.get(obj.fixedWallId);
+            if (!s || !obj.isArtwork || !obj.fixedWallArtworkId || obj.group) continue;
+            let data;
+            try { data = faceContents(wallPlanJsonData[s.id]); } catch { continue; }
+            const peer = data?.linked.get(obj.fixedWallArtworkId);
+            if (!peer || !(data.width > 0)) continue;
+            const fraction = (peer.left-data.frame.left)/data.width;
+            if (!(fraction >= 0 && fraction <= 1)) continue;
+            const along = (2*fraction-1)*s.halfLength*(s.reverse ? -1 : 1);
+            const offset = s.offset + obj.item(0).height * Math.abs(obj.scaleY || 1)/2 + .75;
+            const angle = (Math.atan2(-s.nx,s.ny)*180/Math.PI+360)%360;
+            const rotated = obj.angle !== angle;
+            obj.set('angle',angle);
+            obj.setPositionByOrigin(new fabric.Point(s.center.x+s.tx*along+s.nx*offset,
+                s.center.y+s.ty*along+s.ny*offset),'center','center');
+            obj.setCoords();
+            if (obj.crowdCircle) {
+                if (rotated) updateCrowdSemicircle(obj);
+                else positionCrowdSemicircle(obj);
+            }
+            moved = true;
+        }
+        if (moved && refresh) window.refreshLighting?.(false);
+    };
     window.getMovableWallArtworkSnap = object => artworkSnaps.get(object) || null;
     window.getMovableWallSegment = (faceId, floorId) => {
         const face = wallPlanJsonData[faceId];
@@ -461,11 +547,11 @@
     };
 
     window.snapArtworkToMovableWall = object => {
+        const previous = artworkSnaps.has(object) ? artworkSnaps.get(object)?.id : object?.fixedWallId;
         if (object) artworkSnaps.delete(object);
         if (!object?.isArtwork || isHangingArtwork(object) || object.isFixture || object.group || currentViewMode !== 'floor' || !canEdit()) return false;
         const point = object.getCenterPoint();
         const zoom = canvas.lowerCanvasEl.getBoundingClientRect().width / canvas.getWidth() || 1;
-        const threshold = 22 / zoom;
         const body = object.item(0);
         const halfWidth = body.width * Math.abs(object.scaleX || 1) / 2;
         const halfDepth = body.height * Math.abs(object.scaleY || 1) / 2;
@@ -483,6 +569,7 @@
                     y: center.y + surface.ty * along + surface.ny * distance
                 };
                 const delta = Math.hypot(target.x - point.x, target.y - point.y);
+                const threshold = surface.id === previous ? Math.min(36,18 / zoom) : Math.min(28,14 / zoom);
                 if (delta <= threshold && (!best || delta < best.delta)) {
                     const fraction = (surface.halfLength + (surface.reverse ? -along : along)) / (2 * surface.halfLength);
                     best = { id: surface.id, fraction, target, delta,

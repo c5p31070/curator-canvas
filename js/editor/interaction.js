@@ -84,7 +84,7 @@ function getWallCollisionScore(obj, includeMovableWalls = true) {
             boundingRect.height / 2
         );
 
-    const samplePoints = [
+    let samplePoints = [
         { x: centerX, y: centerY },
         { x: Math.floor(left), y: Math.floor(top) },
         { x: Math.floor(right), y: Math.floor(top) },
@@ -95,6 +95,21 @@ function getWallCollisionScore(obj, includeMovableWalls = true) {
         { x: Math.floor(left), y: Math.floor(centerY) },
         { x: Math.floor(right), y: Math.floor(centerY) }
     ];
+
+    // 斜めの作品は外接矩形の空白で壁を検出しないよう、本体の辺と角を調べる。
+    const body = (obj.isArtwork || obj.isMovableWall) && obj.item?.(0);
+    if (body && (obj.angle || 0) % 90 !== 0) {
+        const [a,b,c,d,x,y] = body.calcTransformMatrix();
+        const sx = Math.hypot(a,b), sy = Math.hypot(c,d);
+        if (sx > 0 && sy > 0) {
+            const pad = Math.min(3, body.width*sx/4, body.height*sy/4);
+            const w = body.width/2 - pad/sx, h = body.height/2 - pad/sy;
+            samplePoints = [];
+            for (const u of [-w,0,w]) for (const v of [-h,0,h]) {
+                samplePoints.push({x:Math.floor(x+a*u+c*v),y:Math.floor(y+b*u+d*v)});
+            }
+        }
+    }
 
     try {
 
@@ -146,7 +161,7 @@ function snapObjectToFloorWall(obj) {
         window.CURATOR_ROLE === 'viewer' || getWallCollisionScore(obj) > 0) return false;
     const origin = { left: obj.left, top: obj.top };
     const zoom = canvas.lowerCanvasEl.getBoundingClientRect().width / canvas.getWidth() || 1;
-    const threshold = Math.min(40, 22 / zoom);
+    const threshold = Math.min(28, 14 / zoom);
     let best = null;
     // Find the first contact from the room side; never search through a wall
     // to a far face. Preserve rotation and let the next drag detach naturally.
@@ -294,6 +309,7 @@ function rotateActiveObject() {
         if (activeObj.isArtwork && angleInput) {
             angleInput.value = Math.round(newAngle);
         }
+        window.followMovableWall?.(activeObj);
         if (activeObj.isMovableWall) window.refreshMovableWallPanel?.(activeObj);
 
         if (
@@ -473,6 +489,7 @@ function getCrowdColor(count) {
 canvas.on(
     'object:modified',
     function(event) {
+        window.followMovableWall?.(event.target);
         window.commitFixedWallArtwork?.(event.target);
         window.syncFixedWallArtworkPosition?.(event);
         window.updateArtworkHeightFromWall?.(event.target, true);
@@ -713,6 +730,7 @@ canvas.on(
 // オブジェクト移動
 // ============================================================
 
+canvas.on('object:rotating', event => window.followMovableWall?.(event.target));
 canvas.on(
     'object:moving',
     function(e) {
@@ -755,6 +773,7 @@ canvas.on(
         obj.setCoords();
         lastValidPosition = { left: obj.left, top: obj.top };
         lastValidCollisionScore = collisionScore;
+        window.followMovableWall?.(obj);
         window.showCadSnap?.(obj, wallSnapped || floorWallSnapped, gridSnap);
         if (collisionScore === 0) {
             draggingOutOfWallCollision = false;

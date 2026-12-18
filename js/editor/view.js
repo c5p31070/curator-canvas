@@ -830,9 +830,11 @@ async function renderWallCanvas(callback = null) {
             if (window.getArtworkCenterHeightCm(object) === null) window.updateArtworkHeightFromWall(object, false, oldScale);
             if (!object.isFixture && outline?.width > 0 && oldScale > 0) {
                 const center = object.getCenterPoint();
-                const factor = object.fixedWallArtworkId
+                // 移動壁の幅変更時はパースと同じく、全作品の壁幅に対する位置を維持する。
+                const relative = object.fixedWallArtworkId || wallItem.movableWallId;
+                const factor = relative
                     ? pxW / (outline.width * (outline.scaleX || 1)) : scale / oldScale;
-                if (object.fixedWallArtworkId || Math.abs(factor-1)>1e-7) {
+                if (relative || Math.abs(factor-1)>1e-7) {
                     object.setPositionByOrigin(new fabric.Point(wallRect.left + (center.x-outline.left)*factor,center.y),'center','center');
                 }
             }
@@ -906,8 +908,14 @@ function applyArtworkDimensions(obj, scale) {
 
 function syncFloorArtworkScale() {
     const scale = configuredScale ?? 0.5;
+    const resized = [];
     canvas.getObjects().forEach(obj => {
-        if (obj.isMovableWall) { window.configureMovableWall?.(obj); return; }
+        if (obj.isMovableWall) {
+            if (Math.abs(obj.item(0).width-obj.cmWidth*scale)>1e-6 ||
+                Math.abs(obj.item(0).height-obj.cmDepth*scale)>1e-6) resized.push(obj);
+            window.configureMovableWall?.(obj);
+            return;
+        }
         if (!obj.isArtwork) return;
         const width = (Number(obj.cmWidth) || 150) * scale;
         const height = (Number(obj.cmDepth) || 5) * scale;
@@ -918,6 +926,7 @@ function syncFloorArtworkScale() {
             applyArtworkDimensions(obj, scale);
         }
     });
+    for (const wall of resized) window.followMovableWall?.(wall,false);
     canvas.renderAll();
     window.refreshLighting?.();
 }
@@ -926,12 +935,14 @@ function applyScaleToAllArtworks(newScale) {
 
     canvas.getObjects().forEach(obj => {
 
+        if (obj.isMovableWall) window.configureMovableWall?.(obj);
         if (!obj.isArtwork) {
             return;
         }
 
         applyArtworkDimensions(obj, newScale);
     });
+    for (const wall of canvas.getObjects().filter(o=>o.isMovableWall)) window.followMovableWall?.(wall,false);
     window.refreshDimensionLabels?.();
     window.refreshLighting?.();
 

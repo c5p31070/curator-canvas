@@ -19,8 +19,8 @@
         if (!body) return false;
         const center = artwork.getCenterPoint();
         const zoom = canvas.lowerCanvasEl.getBoundingClientRect().width / canvas.getWidth() || 1;
-        const snapDistance = Math.min(64, 32 / zoom);
-        const releaseDistance = Math.min(80, 42 / zoom);
+        const snapDistance = Math.min(40, 20 / zoom);
+        const releaseDistance = Math.min(52, 26 / zoom);
         const maxClearance = 40;
         const halfWidth = body.width * Math.abs(artwork.scaleX || 1) / 2;
         const halfDepth = body.height * Math.abs(artwork.scaleY || 1) / 2;
@@ -188,7 +188,9 @@
             return;
         }
         if (!original || target.type !== 'activeSelection') return;
-        const items = linkedItems(target);
+        // 壁と一緒に選択した作品は、壁に対する位置が変わらないため移動方向を制限しない。
+        const movingWalls = new Set(target.getObjects().filter(o=>o.isMovableWall).map(o=>o.movableWallId));
+        const items = linkedItems(target).filter(o=>!movingWalls.has(wallPlanJsonData[o.fixedWallId]?.movableWallId));
         if (!items.length) return;
         const dx = target.left-original.left, dy = target.top-original.top;
         const reset = () => target.set({left:original.left,top:original.top});

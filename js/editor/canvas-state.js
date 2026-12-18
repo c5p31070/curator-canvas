@@ -359,7 +359,8 @@ function restoreCustomProperties() {
 
         if (obj.placementLocked) window.applyPlacementLock?.(obj, true);
         if (obj.isFreeDrawing) obj.set('visible', showFreeDrawings);
-        if (obj.isMovableWall) window.configureMovableWall?.(obj);
+        // 平面図では直後のsyncFloorArtworkScaleで変更前の壁寸法を確認してから再設定する。
+        if (obj.isMovableWall && currentViewMode !== 'floor') window.configureMovableWall?.(obj);
         if (obj.isArtwork) configureArtworkTransform(obj);
 
         if (
