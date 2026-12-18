@@ -2,7 +2,7 @@
 // Crowd indicator geometry, placement, and visibility.
 
 function usesFloorCrowdArea(artwork) {
-    return artwork.displayType === 'floor' && currentViewMode === 'floor';
+    return ['floor', 'sculpture'].includes(artwork.displayType) && currentViewMode === 'floor';
 }
 
 function createCrowdSemicircle(artwork, radius, fill, stroke = '#333', strokeWidth = 2) {
@@ -14,12 +14,17 @@ function createCrowdSemicircle(artwork, radius, fill, stroke = '#333', strokeWid
         const width = Number(artwork.pxWidth) || artwork.getScaledWidth();
         const depth = Number(artwork.pxHeight) || artwork.getScaledHeight();
         const margin = 25 * 1.1 + Math.min(width, depth) * .05;
-        const area = new fabric.Rect({
+        const shape = artwork.displayType === 'sculpture'
+            ? normalizeSculptureBaseShape(artwork.sculptureBaseShape) : 'rectangle';
+        const options = {
             left: center.x, top: center.y, originX: 'center', originY: 'center',
-            width: width + 2 * margin, height: depth + 2 * margin,
-            rx: margin, ry: margin, angle: artwork.angle || 0,
+            angle: artwork.angle || 0,
             fill, stroke, strokeWidth, crowdRadius: radius, crowdLinkId: artwork.crowdLinkId
-        });
+        };
+        const rx = width / 2 + margin, ry = depth / 2 + margin;
+        const area = shape === 'rectangle'
+            ? new fabric.Rect({ ...options, width: 2 * rx, height: 2 * ry, rx: margin, ry: margin })
+            : new fabric.Ellipse({ ...options, rx, ry: shape === 'circle' ? rx : ry });
         configureCrowdCircle(area);
         return area;
     }
