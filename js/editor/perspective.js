@@ -452,7 +452,7 @@
         }
     }
     // 作品画像は寸法を変えず、作品面に沿ったテクスチャとして貼ります。
-    function addArtworkImage(images, vertices, artwork, surface, outline = null) {
+    function addArtworkImage(images, artwork, surface, outline = null) {
         const source = artworkImageSource(artwork);
         if (!source || !isArtworkImageType(artwork)) return;
         const triangles = outline?.length ? triangulateArtworkOutline(outline).map(triangle => triangle.map(([x,y]) => [x,1-y]))
@@ -466,17 +466,6 @@
         const origin = surface(0,0,0);
         const aspect = Math.hypot(...subtract(surface(1,0,0),origin)) / Math.hypot(...subtract(surface(0,1,0),origin));
         images.push({ source, vertices: data, aspect, rotation: artworkImageRotation(artwork) });
-        let box = [.76,.84,.96,.97];
-        if (outline?.length) {
-            const width = Number(artwork.cmWidth), height = Number(artwork.cmHeight);
-            const area = artworkOutlineLabelArea(outline, triangulateArtworkOutline(outline),width,height);
-            if (!area) return;
-            box = [.5+(area.x-area.size*.4)/width,.5-(area.y+area.size*.4)/height,
-                .5+(area.x+area.size*.4)/width,.5-(area.y-area.size*.4)/height];
-        }
-        const [u,v,U,V] = box;
-        quad(vertices,surface(u,v,.32),surface(U,v,.32),surface(U,V,.32),surface(u,V,.32),[.88,.88,.84]);
-        numberOnFace(vertices,artwork.artworkNumber,surface(u,v,.35),surface(U,v,.35),surface(u,V,.35),true);
     }
     // 同じ画像は一度だけ読み込み、大規模展示でも同時に展開する画像を4枚に制限する。
     async function decodeArtworkImages(images, signal, progress) {
@@ -601,7 +590,7 @@
             const insetY = panel ? border/height : .25;
             quad(vertices,p(insetX,insetY,.03),p(1-insetX,insetY,.03),
                 p(1-insetX,1-insetY,.03),p(insetX,1-insetY,.03),colors.artwork);
-            if (panel) addArtworkImage(images,vertices,artwork,(u,v,o) => p(insetX+u*(1-2*insetX),insetY+v*(1-2*insetY),o));
+            if (panel) addArtworkImage(images,artwork,(u,v,o) => p(insetX+u*(1-2*insetX),insetY+v*(1-2*insetY),o));
             numberOnFace(vertices,artwork.artworkNumber,p(insetX,insetY,.08),
                 p(1-insetX,insetY,.08),p(insetX,1-insetY,.08),true);
         }
@@ -997,7 +986,7 @@
                         artworkSurfaces.push({ object, normal: [-t.z, 0, t.x], depth: offset,
                             point: (x, y) => p((2 * x - 1) * halfW, (1 - 2 * y) * halfH, offset) });
                         const triangles = object.displayType === 'wall' ? triangulateArtworkOutline(object.artworkOutline) : [];
-                        if (object.displayType === 'wall' && triangles.length) addArtworkImage(imageFaces,vertices,object,
+                        if (object.displayType === 'wall' && triangles.length) addArtworkImage(imageFaces,object,
                             (u,v,o) => p((2*u-1)*halfW,(1-2*v)*halfH,offset+o),object.artworkOutline);
                         if (triangles.length) {
                             for (const triangle of triangles) {
@@ -1033,7 +1022,7 @@
                             quad(vertices, p(...outer[i],1), p(...outer[j],1),
                                 p(...outer[j],offset), p(...outer[i],offset), colors.frame);
                         }
-                        if (object.displayType === 'wall') addArtworkImage(imageFaces,vertices,object,
+                        if (object.displayType === 'wall') addArtworkImage(imageFaces,object,
                             (u,v,o) => p(-halfW+border+u*(2*halfW-2*border),halfH-border-v*(2*halfH-2*border),offset+o));
                         numberOnFace(vertices, object.artworkNumber, p(...inner[0],offset + .15),
                             p(...inner[1],offset + .15), p(...inner[3],offset + .15));
