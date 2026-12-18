@@ -136,6 +136,19 @@
         updateWallDropdownOptions();
     }
 
+    const slidesOnSlot = wall => wall.isMovableWall && wall.movableWallSlotId &&
+        isPublicFloor(wall.movableFloorId || selectedFloorId) && canEdit() && !wall.placementLocked;
+
+    // ドラッグ開始時の壁の軸に移動量を投影し、会場共通の固定位置は動かさない。
+    window.constrainSlotWallDrag = (wall, origin) => {
+        if (!slidesOnSlot(wall) || !origin) return false;
+        const angle = wall.angle * Math.PI / 180;
+        const x = Math.cos(angle), y = Math.sin(angle);
+        const distance = (wall.left - origin.left) * x + (wall.top - origin.top) * y;
+        wall.set({ left: origin.left + distance * x, top: origin.top + distance * y });
+        return true;
+    };
+
     window.configureMovableWall = wall => {
         if (!wall?.isMovableWall) return;
         normalizeWallName(wall);
@@ -143,6 +156,7 @@
         const width = wall.cmWidth * scale, depth = wall.cmDepth * scale;
         wall.cmHeight = venueMovableWallDefaults(wall.movableFloorId || selectedFloorId).height;
         const locked = !canEdit() || Boolean(wall.movableWallSlotId || wall.placementLocked);
+        const movementLocked = locked && !slidesOnSlot(wall);
         wall.item(0).set({ width, height: depth, fill: '#30373d', stroke: '#171d22' });
         const label = wall.item(1);
         // Keep the name readable even on thin walls without enlarging the
@@ -153,7 +167,7 @@
         label.initDimensions();
         wall.set({ width: width + 1, height: depth + 1, dirty: true,
             lockScalingX: true, lockScalingY: true, lockScalingFlip: true, lockSkewingX: true, lockSkewingY: true,
-            selectable: canEdit(), evented: true, lockMovementX: locked, lockMovementY: locked, lockRotation: locked });
+            selectable: canEdit(), evented: true, lockMovementX: movementLocked, lockMovementY: movementLocked, lockRotation: locked });
         wall.setControlsVisibility({ tl: false, tr: false, bl: false, br: false,
             ml: false, mt: false, mr: false, mb: false, mtr: !locked });
         wall.setCoords();
@@ -351,9 +365,12 @@
         selected.cmWidth = data.width;
         selected.cmDepth = data.depth;
         if (slot) {
+            const keepPosition = slidesOnSlot(selected) && selected.movableWallSlotId === slot.id;
             selected.movableWallSlotId = slot.id;
-            selected.setPositionByOrigin(new fabric.Point(slot.x, slot.y), 'center', 'center');
-            selected.set('angle', slot.angle);
+            if (!keepPosition) {
+                selected.setPositionByOrigin(new fabric.Point(slot.x, slot.y), 'center', 'center');
+                selected.set('angle', slot.angle);
+            }
         } else if (!isPublicFloor(selectedFloorId) || !selected.movableWallSlotId) {
             selected.movableWallSlotId = null;
             selected.set('angle', data.angle);

@@ -19,6 +19,30 @@ run(m.slice(m.indexOf('const faceDefinitions'),m.indexOf('const linkedFaces')));
 run(m.slice(m.indexOf('const faceCache'),m.indexOf('function updateWall()')));
 run('const artworkSnaps=new WeakMap(),canEdit=()=>true;'+m.slice(m.indexOf('function artworkSurfaces'),m.indexOf('function bodyCorners')));
 const interaction=read('interaction');
+// 公募展の固定位置では、斜めの衝突時にも長手方向の軸を外れない。
+{
+    const scope=vm.createContext({isPublicFloor:id=>id==='public', canEdit:()=>true,
+        getWallCollisionScore:o=>o.left>15 ? 1 : 0});
+    scope.window=scope;
+    vm.runInContext(m.slice(m.indexOf('const slidesOnSlot'),m.indexOf('window.configureMovableWall =')),scope);
+    const begin=interaction.indexOf('function slideObjectAlongWall');
+    vm.runInContext(interaction.slice(begin,interaction.indexOf('\n}',begin)+2),scope);
+    const origin={left:10,top:20};
+    const wall={isMovableWall:true,movableWallSlotId:'S',movableFloorId:'public',
+        set(p){Object.assign(this,p)},setCoords(){}};
+    for(const [angle,x,y] of [[0,30,20],[90,10,30],[45,25,35]]) {
+        wall.set({angle,left:30,top:30});
+        assert.ok(scope.constrainSlotWallDrag(wall,origin));
+        assert.ok(Math.hypot(wall.left-x,wall.top-y)<1e-8);
+    }
+    scope.slideObjectAlongWall(wall,origin,{left:25,top:35},0,true);
+    assert.ok(wall.left<=15 && wall.left>14.98 && Math.abs(wall.top-wall.left-10)<1e-8);
+    wall.placementLocked=true;
+    assert.equal(scope.constrainSlotWallDrag(wall,origin),false);
+    wall.placementLocked=false;
+    wall.movableFloorId='lobby';
+    assert.equal(scope.constrainSlotWallDrag(wall,origin),false);
+}
 run(interaction.slice(interaction.indexOf('function snapObjectToFloorWall'),interaction.indexOf('function slideObjectAlongWall')));
 const shape=(width,height,left,top)=>({
     left,top,angle:0,item:()=>({width,height}),getCenterPoint(){return {x:this.left,y:this.top};},

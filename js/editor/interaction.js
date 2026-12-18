@@ -206,7 +206,7 @@ function snapObjectToFloorWall(obj) {
 
 // Keep the free component of a drag instead of cancelling the entire movement
 // when the pointer pushes an object into a wall. No attachment is persisted.
-function slideObjectAlongWall(obj, origin, destination, allowedScore = 0) {
+function slideObjectAlongWall(obj, origin, destination, allowedScore = 0, axisOnly = false) {
     const evaluate = point => {
         obj.set({ left: point.left, top: point.top });
         return getWallCollisionScore(obj);
@@ -220,12 +220,14 @@ function slideObjectAlongWall(obj, origin, destination, allowedScore = 0) {
             bestDistance = distance;
         }
     };
-    consider({ left: destination.left, top: origin.top });
-    consider({ left: origin.left, top: destination.top });
+    if (!axisOnly) {
+        consider({ left: destination.left, top: origin.top });
+        consider({ left: origin.left, top: destination.top });
+    }
 
     // Advance to the contact boundary, including diagonal wall approaches.
     // Refine from both the original position and the best sliding position.
-    [origin, { ...best }].forEach(start => {
+    (axisOnly ? [origin] : [origin, { ...best }]).forEach(start => {
         let low = 0, high = 1;
         for (let iteration = 0; iteration < 10; iteration++) {
             const fraction = (low + high) / 2;
@@ -740,11 +742,12 @@ canvas.on(
         if (!obj) return;
 
         const previousAngle = obj.angle || 0;
-        const wallSnapped = window.snapArtworkToMovableWall?.(obj);
-        const fixedWallSnapped = window.snapArtworkToFixedWall?.(obj, wallSnapped);
-        const floorWallSnapped = fixedWallSnapped || (!wallSnapped && snapObjectToFloorWall(obj));
-        const gridSnap = !wallSnapped && !floorWallSnapped && window.snapObjectToGrid?.(obj);
         const original = e.transform?.original || lastValidPosition;
+        const axisOnly = window.constrainSlotWallDrag?.(obj, original);
+        const wallSnapped = !axisOnly && window.snapArtworkToMovableWall?.(obj);
+        const fixedWallSnapped = !axisOnly && window.snapArtworkToFixedWall?.(obj, wallSnapped);
+        const floorWallSnapped = fixedWallSnapped || (!axisOnly && !wallSnapped && snapObjectToFloorWall(obj));
+        const gridSnap = !axisOnly && !wallSnapped && !floorWallSnapped && window.snapObjectToGrid?.(obj);
         window.limitArtworkDrag(obj, original);
         let collisionScore = getWallCollisionScore(obj);
         const canMoveOutOfExistingCollision =
@@ -758,7 +761,7 @@ canvas.on(
                 if (obj.crowdCircle) updateCrowdSemicircle(obj);
             }
             collisionScore = slideObjectAlongWall(obj, lastValidPosition, destination,
-                draggingOutOfWallCollision ? lastValidCollisionScore : 0);
+                draggingOutOfWallCollision ? lastValidCollisionScore : 0, axisOnly);
         }
 
         if (obj.type === 'activeSelection' && currentViewMode === 'floor' &&
