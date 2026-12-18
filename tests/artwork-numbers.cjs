@@ -38,3 +38,13 @@ assert.equal(ctx.prepareArtworkRenumbering(JSON.stringify(data)).changes.size,0)
 data.savedArtworkCatalog.push({id:'other',artworkNumber:4});
 assert.throws(()=>ctx.prepareArtworkRenumbering(JSON.stringify(data)),/重複/);
 console.log('PASS: artwork number reuse, variants, archives, linked labels, duplicate protection');
+// 表示中の階はキャンバスを優先。別案や保留中の壁は配置済みに数えない。
+ctx.currentViewMode='floor';
+ctx.canvas.getObjects=()=>[art(2),{...art(8),isFixture:true}];
+ctx.floorPlanData.upper=plan(art(5));
+ctx.archivedWallPlans.old=plan(art(9));
+assert.deepEqual([...ctx.placedArtworkIds()].sort(),['id2','id5','id7']);
+const history=JSON.parse(snapshot);
+history.savedArtworkCatalog=[];
+history.wallPlanJsonData.w=plan({...art(7),artworkName:'履歴から削除した作品'});
+assert.equal(ctx.prepareArtworkRenumbering(JSON.stringify(history)).names.get(7),'履歴から削除した作品');

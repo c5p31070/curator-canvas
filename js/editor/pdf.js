@@ -38,7 +38,8 @@ function pdfCaptureMultiplier(width, height, maxWidthMm, maxHeightMm) {
     return Math.max(1, Math.min(desired, limit));
 }
 
-function capturePdfImage(bounds, maxWidthMm, maxHeightMm) {
+// 画像URLは印刷タブで作成し、編集画面を閉じても再印刷できるようにする。
+async function capturePdfImage(bounds, maxWidthMm, maxHeightMm, printWindow) {
     const multiplier = pdfCaptureMultiplier(bounds.width, bounds.height, maxWidthMm, maxHeightMm);
     // グループ内の文字も元の形状から描き直し、画面用の低解像度キャッシュを拡大しません。
     const cached = [];
@@ -50,20 +51,29 @@ function capturePdfImage(bounds, maxWidthMm, maxHeightMm) {
     };
     canvas.getObjects().forEach(visit);
     visit(canvas.backgroundImage);
+    let image;
     try {
-        const image = canvas.toCanvasElement(multiplier, bounds);
-        return { imgUrl: image.toDataURL('image/png'), sourceWidthPx: bounds.width * multiplier,
-            sourceHeightPx: bounds.height * multiplier, multiplier };
+        image = canvas.toCanvasElement(multiplier, bounds);
     } finally {
         cached.forEach(([object, caching]) => { object.objectCaching = caching;object.dirty = true; });
     }
+    try {
+        let imgUrl;
+        if (image.toBlob && printWindow.URL?.createObjectURL) {
+            const blob = await new Promise(resolve=>image.toBlob(resolve,'image/png'));
+            if (!blob || printWindow.closed) throw new Error('印刷画像を作成できませんでした。');
+            imgUrl = printWindow.URL.createObjectURL(blob);
+        } else imgUrl = image.toDataURL('image/png');
+        return {imgUrl, sourceWidthPx:bounds.width*multiplier, sourceHeightPx:bounds.height*multiplier, multiplier};
+    } finally { image.width = image.height = 0; }
 }
 
-function capturePdfFloor(scale) {
+async function capturePdfFloor(scale, printWindow) {
     const snapshot=canvas.toCanvasElement(1);
     const pixels=snapshot.getContext('2d').getImageData(0,0,snapshot.width,snapshot.height).data;
     const crop=pdfInkBounds(pixels,snapshot.width,snapshot.height);
-    const capture = capturePdfImage(crop, 267, 251);
+    snapshot.width = snapshot.height = 0;
+    const capture = await capturePdfImage(crop, 267, 251, printWindow);
     return {...capture, scale:scale*capture.multiplier};
 }
 
@@ -71,13 +81,13 @@ function capturePdfFloor(scale) {
 const pdfWallSize = { width: 78, height: 48 };
 
 // 壁面の外側を白くし、実際の壁の輪郭だけを細い線で印刷します。
-function capturePdfWallImage(outline, bounds) {
+function capturePdfWallImage(outline, bounds, printWindow) {
     const background = canvas.backgroundColor;
     const original = { fill: outline.fill, stroke: outline.stroke, strokeWidth: outline.strokeWidth };
     try {
         canvas.backgroundColor = '#ffffff';
         Object.assign(outline, { fill: '#ffffff', stroke: '#8a9298', strokeWidth: 1, dirty: true });
-        return capturePdfImage(bounds, pdfWallSize.width, pdfWallSize.height);
+        return capturePdfImage(bounds, pdfWallSize.width, pdfWallSize.height, printWindow);
     } finally {
         canvas.backgroundColor = background;
         Object.assign(outline, original, { dirty: true });
@@ -323,7 +333,7 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
         floorCaptureList.push({
             floorId: id,
             title: floor.title,
-            ...capturePdfFloor(drawingScale)
+            ...await capturePdfFloor(drawingScale,printWindow)
         });
         floorObjects.push(...canvas.getObjects().map(obj => ({ obj, floorTitle: floor.title })));
         done++;
@@ -391,9 +401,7 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
                         ? `幅:${cmToMm(cmW)}×高:${cmToMm(cmH)} (厚:${cmToMm(cmD)}) mm`
                         : obj.displayType === 'sculpture'
                             ? `台座 幅:${cmToMm(cmW)}×奥:${cmToMm(cmD)} / 全高:${cmToMm(cmH)} mm`
-                            : isHangingArtwork(obj)
-                                ? `幅:${cmToMm(cmW)}×奥:${cmToMm(cmD)}×高:${cmToMm(cmH)} mm`
-                                : `幅:${cmToMm(cmW)}×奥:${cmToMm(cmD)} mm`;
+                            : `幅:${cmToMm(cmW)}×奥:${cmToMm(cmD)}×高:${cmToMm(cmH)} mm`;
                 if (isHangingArtwork(obj)) dimText += ` / 天井から上端:${cmToMm(hangingArtworkDropCm(obj))} mm`;
                 const pedestal = sculpturePedestalDescription(obj.sculpturePedestal);
                 if (obj.displayType === 'sculpture' && pedestal) dimText += ` / ${pedestal}`;
@@ -550,7 +558,7 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
             throw new Error(`${wallData.title}の縦横の縮尺が一致しません。壁の寸法設定を確認してください。`);
         }
         const crop = pdfWallCaptureBounds();
-        const wallImage = capturePdfWallImage(wallOutline, crop);
+        const wallImage = await capturePdfWallImage(wallOutline, crop, printWindow);
 
 
         wallCaptureList.push({
@@ -649,13 +657,12 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
                 ${drawing(floor,'平面レイアウト図',layout.imageWidthMm,layout.imageHeightMm)}
             </section>`).join('');
     }).join('');
-    const drawings = floorCaptureList.map(floor => {
+    const wallCards = floorCaptureList.map(floor => {
         const walls = wallCaptureList.filter(wall => wall.floorId === floor.floorId);
         if(!walls.length)return '';
-        const rows = [];
         const cards = [];
         for (const wall of walls) {
-            const label = `${escape(wall.title)}${wall.wallExhibition ? ` · ${escape(wall.wallExhibition.title)}` : ''} <span class="drawing-size">${cmToMm(wall.widthCm)} × ${cmToMm(wall.heightCm)} mm</span>`;
+            const label = `${escape(floor.title)} / ${escape(wall.title)}${wall.wallExhibition ? ` · ${escape(wall.wallExhibition.title)}` : ''} <span class="drawing-size">${cmToMm(wall.widthCm)} × ${cmToMm(wall.heightCm)} mm</span>`;
             // 多数の作品がある壁は表だけを分割し、続きにも壁名を付ける。
             const entries = wall.artworkPositions;
             const parts = Math.max(1, Math.ceil(entries.length / 16));
@@ -665,13 +672,9 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
                     label + suffix, pdfWallSize.width, pdfWallSize.height, i > 0));
             }
         }
-        for (let i = 0; i < cards.length; i += 2) {
-            rows.push(`<div class="drawing-row wall-drawing-row">${cards.slice(i,i+2).join('')}</div>`);
-        }
-        return `
-            <h2 class="section-title">${escape(floor.title)}</h2>
-            ${rows.join('')}`;
+        return cards.join('');
     }).join('');
+    const drawings = wallCards ? `<div class="wall-columns">${wallCards}</div>` : '';
 
     const table = (headers, rows) => `
         <table>
@@ -868,10 +871,9 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
                 }
                 .drawing-card figcaption { margin: 0 0 1mm; font-weight: 600; }
                 .drawing-size { color: #555; font-weight: normal; white-space: nowrap; }
-                .drawing-row { display: flex; gap: 4mm; break-inside: avoid; }
-                .drawing-row .drawing-card { flex: 0 0 calc((100% - 4mm) / 2); }
-                .wall-drawing-row + .wall-drawing-row { border-top: 1px solid #ccc; padding-top: 2mm; }
-                .wall-drawing-row .pdf-scale { flex-basis: 15mm; }
+                .wall-columns { column-count: 2; column-gap: 4mm; }
+                .wall-columns .drawing-card { border-top: 1px solid #ccc; padding-top: 2mm; break-inside: avoid; }
+                .wall-columns .pdf-scale { flex-basis: 15mm; }
                 .wall-position-list { margin-top: 1mm; font-size: 8pt; font-variant-numeric: tabular-nums; table-layout: fixed; }
                 .wall-position-list caption { text-align: left; font-size: 7.5pt; color: #444; margin-bottom: .5mm; }
                 .wall-position-list th, .wall-position-list td { text-align: right; padding: .6mm .8mm; }
@@ -884,7 +886,7 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
                     outline: .25mm solid #a3a9ad;
                     background: #eef1f3;
                 }
-                .wall-drawing-row .drawing-scale-row img { outline: none; background: #fff; }
+                .wall-columns .drawing-scale-row img { outline: none; background: #fff; }
                 .pdf-scale {
                     flex: 0 0 12mm;
                     display: flex;
@@ -962,6 +964,10 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
 
                 window.onload = async function() {
                     await document.fonts?.ready;
+                    if (Array.from(document.images).some(image=>!image.naturalWidth)) {
+                        alert('図面画像の読み込みに失敗しました。印刷せずに出力し直してください。');
+                        return;
+                    }
                     if (!window.closed) window.print();
                 };
 

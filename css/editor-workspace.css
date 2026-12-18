@@ -536,6 +536,8 @@ header h1 .brand-subtitle {
 #perspectiveDialog.is-expanded #perspectiveSummary { max-height: 12vh; overflow: auto; }
 #perspectiveCanvas { display: block; width: 100%; max-height: 72vh; max-height: 72dvh; object-fit: contain; background: #15191c; touch-action: none; cursor: grab; }
 #perspectiveCanvas.is-looking { cursor: grabbing; }
+#perspectiveDialog[aria-busy="true"] #perspectiveCanvas { visibility: hidden; }
+#perspectiveDialog[aria-busy="true"] #perspectiveSummary { position: absolute; inset: 45% 0 auto; text-align: center; }
 .perspective-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
 .perspective-navigation button { padding: 5px 10px; border: 1px solid #48525a; border-radius: 0; background: #2b3237; color: #e0e5e8; cursor: pointer; font: inherit; }
 .perspective-navigation button:hover { background: #384148; }
@@ -590,6 +592,13 @@ header h1 .brand-subtitle {
 #artworkHistoryList { max-height: 45vh; max-height: 45dvh; }
 .artwork-history-item[aria-pressed="true"] { background: #ffffff0e; }
 .artwork-history-item .exhibition-history-meta { line-height: 1.6; overflow-wrap: anywhere; }
+.artwork-placed { margin-left: 10px; font-size: 11px; color: #a7cbbd; }
+#localBackupPanel { font-size: 12px; margin-bottom: 10px; color: #bcc8ce; }
+#localBackupPanel summary { cursor: pointer; padding: 4px 0; }
+#localBackupList { max-height: 24vh; overflow: auto; }
+#localBackupList > div { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid #48525a; }
+#localBackupList span { flex: 1; overflow-wrap: anywhere; }
+#localBackupList button { width: auto; margin: 0; padding: 4px 8px; }
 #artworkHistoryDescription { max-height: 80px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .artwork-history-actions { display: flex; gap: 10px; margin-top: 12px; }
 .artwork-history-actions .btn { flex: 1; margin: 0; }

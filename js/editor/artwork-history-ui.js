@@ -19,10 +19,9 @@ function initializeArtworkHistoryUi() {
         if (blocked()) return alert('現在の操作が完了してから番号を整理してください。');
         window.flushPendingLightingEdit?.();
         try {
-            const {changes} = window.prepareArtworkRenumbering(getSerializedCanvasData());
+            const {changes,names} = window.prepareArtworkRenumbering(getSerializedCanvasData());
             if (!changes.size) return alert('作品番号に欠番はありません。');
             preview = JSON.stringify([...changes]);
-            const names = new Map(savedArtworkCatalog.map(item=>[item.artworkNumber,item.name]));
             document.getElementById('numberOrderList').textContent = [...changes].map(([from,to]) =>
                 `No.${from} → No.${to}　${names.get(from) || ''}`).join('\n');
             order.showModal();
@@ -49,6 +48,7 @@ function initializeArtworkHistoryUi() {
         } catch (error) { alert('番号の整理中にエラーが発生しました。' + error.message); }
         finally { applyOrder.disabled = false; order.close(); }
     });
+    let placed = new Set();
     window.refreshArtworkHistory = () => {
         const query = search.value.trim().toLocaleLowerCase();
         const labels = new Map([...select.options].map(option => [option.value, option.textContent]));
@@ -64,10 +64,16 @@ function initializeArtworkHistoryUi() {
             const title = document.createElement('span');
             title.className = 'exhibition-history-title';
             title.textContent = `No.${item.artworkNumber} ${item.name}`;
+            if (placed.has(item.id)) {
+                const mark = document.createElement('span');
+                mark.className = 'artwork-placed';
+                mark.textContent = '配置済み';
+                title.appendChild(mark);
+            }
             const meta = document.createElement('span');
             meta.className = 'exhibition-history-meta';
             const label = labels.get(item.id) || '';
-            meta.textContent = label.slice(title.textContent.length).replace(/^ · /, '');
+            meta.textContent = label.slice(`No.${item.artworkNumber} ${item.name}`.length).replace(/^ · /, '');
             row.append(title, meta);
             row.addEventListener('click', () => {
                 select.value = item.id;
@@ -98,6 +104,7 @@ function initializeArtworkHistoryUi() {
     }
     document.getElementById('btnArtworkHistory')?.addEventListener('click', () => {
         window.flushPendingItemEditHistory?.();
+        placed = window.placedArtworkIds();
         search.value = '';
         refreshArtworkCatalog();
         dialog.showModal();search.focus();

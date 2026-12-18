@@ -1,16 +1,6 @@
 // 展覧会名・縮尺測定・描画設定などの入力欄と操作ボタンを初期化します。
 function initializeCanvasControlsUi() {
     // ----------------------------------------------------
-    // 回転
-    // ----------------------------------------------------
-
-    const btnRotate90 = document.getElementById("btnRotate90");
-
-    if (btnRotate90) {
-        btnRotate90.addEventListener("click", rotateActiveObject);
-    }
-
-    // ----------------------------------------------------
     // 縮尺測定
     // ----------------------------------------------------
 

@@ -87,29 +87,11 @@ function initializeCreationSettingsUi() {
     // ボタン取得
     // ----------------------------------------------------
 
-    const btnUndo =
-        document.getElementById("btnUndo");
-
-    const btnRedo =
-        document.getElementById("btnRedo");
-
     const btnSaveData =
         document.getElementById("btnSaveData");
 
     const btnResetCurrentLayout =
         document.getElementById("btnResetCurrentLayout");
-
-    // ----------------------------------------------------
-    // Undo / Redo
-    // ----------------------------------------------------
-
-    if (btnUndo) {
-        btnUndo.addEventListener("click", undo);
-    }
-
-    if (btnRedo) {
-        btnRedo.addEventListener("click", redo);
-    }
 
     // ----------------------------------------------------
     // 手動保存

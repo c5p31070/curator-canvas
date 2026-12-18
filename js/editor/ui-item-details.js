@@ -63,7 +63,7 @@ function initializeItemDetailsUi() {
         saveTimer = null;
         saveState();
         if (itemEditorStatus && selectedItemForEditing === pendingEditedObject) {
-            itemEditorStatus.textContent = '変更を自動保存しました。';
+            itemEditorStatus.textContent = '変更を反映しました。';
         }
         pendingEditedObject = null;
     };
@@ -369,7 +369,7 @@ function initializeItemDetailsUi() {
             saveTimer = setTimeout(() => {
                 saveState();
                 saveTimer = null;
-                if (itemEditorStatus && selectedItemForEditing === obj) itemEditorStatus.textContent = '変更を自動保存しました。';
+                if (itemEditorStatus && selectedItemForEditing === obj) itemEditorStatus.textContent = '変更を反映しました。';
                 pendingEditedObject = null;
             }, 500);
             if (itemEditorStatus) itemEditorStatus.textContent = '変更を反映中…';

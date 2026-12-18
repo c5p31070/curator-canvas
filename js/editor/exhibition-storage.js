@@ -332,7 +332,7 @@ async function persistExhibitionSnapshot(options = {}) {
         if (error) {
             cloudStatus('未共有', '共有保存に失敗しました。再保存してください。');
             console.error('共有展覧会の保存に失敗しました:', error);
-            alert('共有保存に失敗しました。ネットワークとデータベース設定を確認してください。');
+            alert('共有できませんでした。画面を閉じずに通信状態を確認し、もう一度保存してください。');
             return;
         }
         if (!savedRecord) {

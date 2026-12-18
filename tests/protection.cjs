@@ -80,6 +80,33 @@ async function test(){
     ctx.canEditSharedVenue=()=>false;
     await ctx.keepRecovery('1','guest');
     assert.equal(rows.size,2);
+    // 端末の控えを整理しても編集中の展覧会と設備は削除できない。
+    const nodes=new Map();
+    const element=()=>({children:[],replaceChildren(){this.children=[];},
+        appendChild(child){this.children.push(child);},addEventListener(name,fn){this[name]=fn;}});
+    ctx.document.createElement=element;
+    ctx.document.getElementById=id=>{
+        if (!nodes.has(id)) nodes.set(id,element());
+        return nodes.get(id);
+    };
+    ctx.CURATOR_USER.id='u';
+    ctx.canEditSharedVenue=()=>true;
+    await ctx.keepRecovery('walls','{}','equipment');
+    await ctx.keepRecovery('2','{"exhibitionTitle":"B"}');
+    Object.assign(ctx,{Blob,cloudExhibitionCache:[],recoveryRows:await ctx.recoveryList(),
+        recoveredSnapshot:null,dialogBusy:false,listLoading:false,updateDialogControls(){},
+        refreshExhibitionDialogList(){},status:{}});
+    const ui=read('exhibition-save-ui');
+    run(ui.slice(ui.indexOf('const backupPanel ='),ui.indexOf('window.refreshExhibitionDialogList ='))+';renderBackups()');
+    const buttons=nodes.get('localBackupList').children.flatMap(line=>line.children.filter(o=>o.click));
+    assert.equal(buttons.length,1);
+    ctx.confirm=()=>false;
+    await buttons[0].click();
+    assert.equal(rows.size,4);
+    ctx.confirm=()=>true;
+    await buttons[0].click();
+    assert.equal(rows.size,3);
+    assert(![...rows.values()].some(row=>row.id==='2'));
     console.log('PASS: wall archives, artwork images, scale, variant rollback, recovery isolation');
 }
 test().catch(error=>{console.error(error);process.exitCode=1;});

@@ -17,7 +17,8 @@ const ctx=vm.createContext({
     captureCurrentCanvasState(){},getWallFloorId:()=>'a',isDiagramReady:()=>true,
     handleFloorSelectChange:async()=>{ctx.currentViewMode='floor';},cmToMm:n=>10*n,
     switchViewMode:async mode=>{ctx.currentViewMode=mode;if(mode==='wall')loaded.push(ctx.selectedWallInfo.id);},
-    canvas:{getObjects:()=>ctx.currentViewMode==='floor'?[]:[{isWallOutline:true,width:780,height:450},{isFixture:true}]}
+    isHangingArtwork:()=>false,sculpturePedestalDescription:()=>null,
+    canvas:{getObjects:()=>ctx.currentViewMode==='floor'?[{isArtwork:true,displayType:'floor',cmWidth:60,cmDepth:50,cmHeight:90}]:[{isWallOutline:true,width:780,height:450},{isFixture:true}]}
 });
 ctx.window=ctx;
 vm.runInContext(require('node:fs').readFileSync('js/editor/pdf.js','utf8'),ctx);
@@ -35,11 +36,18 @@ async function test(){
     assert(!ctx.pdfWallIsEmpty({},undefined));
     await ctx.renderCombinedPdf(printWindow);
     assert.deepEqual(loaded,['wall1','wall2','wall3']);
-    assert.equal(html.split('class="drawing-row wall-drawing-row"').length-1,2);
+    assert(html.includes('column-count: 2'));
+    assert(html.includes('A / wall1'));
+    assert(html.includes('幅:600×奥:500×高:900 mm'));
+    const buffer={width:100,height:100,toBlob:fn=>fn({})};
+    ctx.canvas.toCanvasElement=()=>buffer;
+    const result=await ctx.capturePdfImage({width:100,height:100},78,48,{URL:{createObjectURL:()=> 'blob:test'}});
+    assert.equal(result.imgUrl,'blob:test');
+    assert.equal(buffer.width,0);
     assert.equal(html.split('<td>105</td>').length-1,17);
     assert.equal(html.split('width:78mm;height:45mm').length-1,3);
     assert.equal(html.split('>1:100</span>').length-1,3);
     assert.equal(ctx.currentViewMode,'floor');
-    console.log('PASS: 50 walls, 3 renders, 2 rows, 17 positions, 1:100');
+    console.log('PASS: 50 walls, 3 renders, 2 columns, 17 positions, 1:100, floor height, PNG buffer');
 }
 test().catch(error=>{console.error(error);process.exitCode=1;});

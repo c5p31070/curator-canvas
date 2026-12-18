@@ -42,6 +42,19 @@
         }
     }
     window.checkArtworkLayout = layout => visitLayout(layout,()=>{});
+    // 現在の配置案だけを調べ、表示中の図面は保存前のキャンバスを優先する。
+    window.placedArtworkIds = () => {
+        const ids = new Set();
+        const collect = o => {
+            if (o.isArtwork && !o.isFixture && o.artworkCatalogId) ids.add(o.artworkCatalogId);
+        };
+        const floors = {...floorPlanData}, walls = {...wallPlanJsonData};
+        if (currentViewMode === 'floor') delete floors[selectedFloorId];
+        else delete walls[selectedWallInfo.id];
+        canvas.getObjects().forEach(collect);
+        visitLayout({floorPlanData:floors,wallPlanJsonData:walls},collect,false,()=>{});
+        return ids;
+    };
     function numberAllocator() {
         const used = new Set();
         let max = 0;
@@ -87,6 +100,7 @@
         const layouts = [data,...data.layoutVariants.map(v=>v.layout).filter(Boolean)];
         const owners = new Map();
         const numbers = new Map();
+        const names = new Map();
         function reserve(number,id) {
             if (!valid(number) || (id && owners.has(number) && owners.get(number)!==id) ||
                 (id && numbers.has(id) && numbers.get(id)!==number)) {
@@ -96,7 +110,11 @@
             owners.set(number,id || owners.get(number));
         }
         for (const item of data.savedArtworkCatalog) reserve(item.artworkNumber,item.id);
-        for (const layout of layouts) visitLayout(layout,o=>reserve(o.artworkNumber,o.artworkCatalogId));
+        for (const layout of layouts) visitLayout(layout,o=>{
+            reserve(o.artworkNumber,o.artworkCatalogId);
+            if (o.artworkName && !names.has(o.artworkNumber)) names.set(o.artworkNumber,o.artworkName);
+        });
+        for (const item of data.savedArtworkCatalog) if (item.name) names.set(item.artworkNumber,item.name);
         const changes = new Map();
         [...owners.keys()].sort((a,b)=>a-b).forEach((n,i)=>{
             if (n!==i+1) changes.set(n,i+1);
@@ -110,7 +128,7 @@
             const label=o.objects?.[1];
             if (label && /^No\.\d+$/.test(label.text)) label.text='No.'+o.artworkNumber;
         },true);
-        return {changes,data};
+        return {changes,data,names};
     };
     window.ensureArtworkCatalogNumbers = () => {
         const used = new Set();

@@ -478,14 +478,37 @@
         quad(vertices,surface(u,v,.32),surface(U,v,.32),surface(U,V,.32),surface(u,V,.32),[.88,.88,.84]);
         numberOnFace(vertices,artwork.artworkNumber,surface(u,v,.35),surface(U,v,.35),surface(u,V,.35),true);
     }
-    async function decodeArtworkImages(images) {
-        const loading = new Map();
-        for (const face of images) {
-            if (!loading.has(face.source)) loading.set(face.source,new Promise(resolve => {
-                const image = new Image(); image.onload = () => resolve(image); image.onerror = () => resolve(null); image.src = face.source;
-            }));
+    // 同じ画像は一度だけ読み込み、大規模展示でも同時に展開する画像を4枚に制限する。
+    async function decodeArtworkImages(images, signal, progress) {
+        const sources = [...new Set(images.map(face=>face.source))];
+        const decoded = new Map();
+        let next = 0;
+        async function worker() {
+            while (!signal.aborted && next < sources.length) {
+                const source = sources[next++];
+                const result = await new Promise(resolve => {
+                    const image = new Image();
+                    const cancel = () => finish(null);
+                    const timer = setTimeout(cancel,15000);
+                    function finish(value) {
+                        clearTimeout(timer);
+                        signal.removeEventListener('abort',cancel);
+                        image.onload = image.onerror = null;
+                        if (!value) image.removeAttribute('src');
+                        resolve(value);
+                    }
+                    signal.addEventListener('abort',cancel,{once:true});
+                    image.onload = () => finish(image);
+                    image.onerror = cancel;
+                    image.src = source;
+                });
+                if (signal.aborted) return;
+                decoded.set(source,result);
+                progress(decoded.size,sources.length);
+            }
         }
-        await Promise.all(images.map(async face => { face.image = await loading.get(face.source); }));
+        await Promise.all(Array.from({length:Math.min(4,sources.length)},worker));
+        for (const face of images) face.image = decoded.get(face.source);
         return images.filter(face => face.image);
     }
     const pointAt = (p, height) => [p.x, height, p.z];
@@ -801,12 +824,22 @@
     }
 
     async function showPerspective(from, toward, eyeHeight) {
+        if (busy || isTransitioning || window.isCombinedPdfBusy) return;
+        const dialog = $('perspectiveDialog');
+        const controller = new AbortController();
+        const cancel = () => controller.abort();
         busy = true;
         let openedDialog = false;
         say('パースを作成中…');
         try {
             const scale = configuredScale;
             const floorId = selectedFloorId;
+            $('perspectiveDialogTitle').textContent = FLOOR_PLANS[floorId].title + ' — パース';
+            $('perspectiveSummary').textContent = '作成中';
+            dialog.setAttribute('aria-busy','true');
+            dialog.addEventListener('close',cancel);
+            dialog.showModal();
+            openedDialog = true;
             const inCm = p => ({ x: p.x / scale, z: p.z / scale });
             const vertices = [];
             const wallSurfaces = [];
@@ -1008,15 +1041,18 @@
                 }));
             }
             await Promise.all(jobs);
-            const artworkImages = await decodeArtworkImages(imageFaces);
-            if (floorId !== selectedFloorId || currentViewMode !== 'floor') return;
+            if (!dialog.open) return;
+            const artworkImages = await decodeArtworkImages(imageFaces,controller.signal,(done,total)=>{
+                $('perspectiveSummary').textContent = '作品画像 '+done+' / '+total;
+            });
+            if (!dialog.open) return;
+            if (floorId !== selectedFloorId || currentViewMode !== 'floor' || configuredScale !== scale)
+                throw new Error('図面の状態が変わりました。視点を指定し直してください。');
             const { spots, omitted } = perspectiveSpotlights(objects, artworkSurfaces, scale, ceiling);
-            $('perspectiveDialogTitle').textContent = FLOOR_PLANS[floorId].title + ' — パース';
             $('perspectiveSummary').textContent = '影と照射範囲は簡易表示です。'
+                + (imageFaces.length > artworkImages.length ? ' 画像を読み込めなかった展示が'+(imageFaces.length-artworkImages.length)+'点あります。' : '')
                 + (missingWalls ? ' 位置未登録の固定壁 ' + missingWalls + ' 面は省略しています。' : '')
                 + (omitted ? ' 照射先や高さを確定できないライト ' + omitted + ' 灯は省略しています。' : '');
-            $('perspectiveDialog').showModal();
-            openedDialog = true;
             const scene = await renderPerspective({ vertices, shadows, spots, glass, sculptureLabels, artworkImages,
                 numberLabels: vertices.numberLabels || [],
                 colors: { ...colors }, wallColor: window.getFloorWallColor(floorId), wallSurfaces, venueId: activeVenueId,
@@ -1038,7 +1074,11 @@
             if (openedDialog) $('perspectiveDialog').close();
             console.error('パースの表示に失敗しました。', error);
             say(error.message || 'パースの表示に失敗しました。');
-        } finally { busy = false; }
+        } finally {
+            dialog.removeEventListener('close',cancel);
+            dialog.removeAttribute('aria-busy');
+            busy = false;
+        }
     }
 
     document.addEventListener('DOMContentLoaded', () => {

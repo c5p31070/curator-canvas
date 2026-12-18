@@ -160,6 +160,51 @@ document.addEventListener('DOMContentLoaded', () => {
         updateDialogControls();
     };
     let recoveryRows = [];
+    const backupPanel = document.getElementById('localBackupPanel');
+    const backupList = document.getElementById('localBackupList');
+    const backupSize = bytes => bytes < 1048576 ? Math.ceil(bytes/1024)+' KB' : (bytes/1048576).toFixed(1)+' MB';
+    function renderBackups() {
+        backupList.replaceChildren();
+        backupPanel.hidden = !recoveryRows.length;
+        let total = 0;
+        for (const row of recoveryRows) {
+            const bytes = new Blob([row.json]).size;
+            total += bytes;
+            const line = document.createElement('div');
+            const label = document.createElement('span');
+            let title = cloudExhibitionCache.find(item=>item.id===row.id)?.title;
+            if (row.kind==='equipment') title = row.id==='walls' ? '固定設備' : ALL_FLOOR_PLANS[row.id]?.title+'の照明';
+            else if (!title) {
+                try { title = JSON.parse(row.json).exhibitionTitle; } catch {}
+            }
+            const kind = row.kind==='scale' ? '縮尺変更前' : '未共有';
+            label.textContent = [title || '名称未設定',kind,new Date(row.time).toLocaleString('ja-JP'),backupSize(bytes)].join(' · ');
+            line.appendChild(label);
+            // 再送用の設備と作業中の控えは削除対象から外す。
+            if (row.kind!=='equipment' && row.id!==selectedExhibitionId && row.key!==recoveredSnapshot?.key) {
+                const remove = document.createElement('button');
+                remove.type='button';
+                remove.className='btn btn-secondary';
+                remove.textContent='控えを削除';
+                remove.addEventListener('click',async()=>{
+                    if (dialogBusy || listLoading || row.id===selectedExhibitionId ||
+                        !confirm(label.textContent+'\nこの端末の控えを削除しますか？元に戻せません。共有データは残ります。')) return;
+                    dialogBusy=true;
+                    updateDialogControls();
+                    try {
+                        await window.deleteRecovery(row);
+                        recoveryRows=await window.recoveryList();
+                        if (recoveryRows.some(r=>r.key===row.key)) status.textContent='控えが更新されたか、削除できませんでした。';
+                        renderBackups();
+                        window.refreshExhibitionDialogList();
+                    } finally { dialogBusy=false; updateDialogControls(); }
+                });
+                line.appendChild(remove);
+            }
+            backupList.appendChild(line);
+        }
+        document.getElementById('localBackupTotal').textContent = '端末の控え　'+recoveryRows.length+'件 · 約'+backupSize(total);
+    }
     window.refreshExhibitionDialogList = () => {
         const records = [...(window.CURATOR_SUPABASE_CONFIG ? cloudExhibitionCache : getSavedExhibitions())]
             .sort((a, b) => (b.updated_at || b.updatedAt || '').localeCompare(a.updated_at || a.updatedAt || ''));
@@ -195,6 +240,8 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     const fetchDialogList = async () => {
         const request = ++listRequest;
+        backupPanel.hidden = true;
+        backupPanel.open = false;
         listLoading = true;
         status.textContent = '展覧会を読み込み中…';
         updateDialogControls();
@@ -202,6 +249,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const backups = await window.recoveryList();
         if (request !== listRequest || !dialog.open || !savedMode) return;
         recoveryRows = backups;
+        renderBackups();
         listLoading = false;
         window.refreshExhibitionDialogList();
         status.textContent = loaded ? '' : '共有展覧会を取得できませんでした。通信状態を確認し、再読み込みしてください。';

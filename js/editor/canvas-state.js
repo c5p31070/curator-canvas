@@ -329,8 +329,8 @@ async function applyStateData(jsonString, callback) {
 function updateUndoRedoButtons(restoring = false) {
 
     const locked = restoring || window.CURATOR_ROLE === 'viewer';
-    const undoButton = document.getElementById('btnUndo') || document.querySelector?.('[data-action="undo"]');
-    const redoButton = document.getElementById('btnRedo') || document.querySelector?.('[data-action="redo"]');
+    const undoButton = document.querySelector?.('[data-action="undo"]');
+    const redoButton = document.querySelector?.('[data-action="redo"]');
     // 未確定の入力はUndoを押した時点で履歴化するため、最初の編集でも押せる状態を保つ。
     if (undoButton) undoButton.disabled = locked;
     if (redoButton) redoButton.disabled = locked || !redoStack.length;

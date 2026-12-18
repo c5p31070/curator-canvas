@@ -347,6 +347,19 @@ export function createPerspectiveScene(canvas, data) {
         renderer.shadowMap.autoUpdate = false;
         state = { renderer, environment: environmentFor(renderer), current: null };
         states.set(canvas, state);
+        canvas.addEventListener('webglcontextlost', event => {
+            event.preventDefault();
+            const dialog = canvas.closest('dialog');
+            if (dialog?.open) {
+                dialog.close();
+                document.getElementById('perspectiveStatus').textContent = '描画が中断されました。復旧後に視点を指定し直してください。';
+            }
+        });
+        canvas.addEventListener('webglcontextrestored', () => {
+            state.environment.dispose();
+            state.environment = environmentFor(renderer);
+            document.getElementById('perspectiveStatus').textContent = '描画が復旧しました。視点を指定してください。';
+        });
         canvas.closest('dialog')?.addEventListener('close', () => {
             state.current?.dispose(); state.current = null;
             renderer.renderLists.dispose();
@@ -357,6 +370,7 @@ export function createPerspectiveScene(canvas, data) {
         }
         window.addEventListener('resize', () => state.current?.redraw?.());
     }
+    if (state.renderer.getContext().isContextLost()) throw new Error('描画の復旧を待ってから、もう一度開いてください。');
     const built = buildPerspectiveScene(data);
     state.current?.dispose(); state.current = built;
     built.scene.environment = state.environment.texture;
