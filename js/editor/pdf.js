@@ -799,10 +799,12 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
                     margin: 8mm;
                 }
                 @page portrait { size: A4 portrait; margin: 8mm; }
+                @page detailSheets { size: A4 portrait; margin: 5mm 8mm; }
                 @page floorLandscape { size: A4 landscape; margin: 8mm; }
                 body[data-floor-orientation="landscape"] .floor-layout-portrait,
                 body[data-floor-orientation="portrait"] .floor-layout-landscape { display: none !important; }
-                .portrait-page, .floor-layout-portrait { page: portrait; }
+                .portrait-page { page: detailSheets; }
+                .floor-layout-portrait { page: portrait; }
                 .floor-layout-landscape { page: floorLandscape; }
 
 
@@ -841,10 +843,12 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
                     break-inside: avoid;
                     break-after: avoid;
                 }
+                .portrait-page .header { padding-bottom: 1mm; }
                 .floor-page { display: flex; flex-direction: column; }
                 .floor-page .title { font-size: 14px; }
                 .floor-page .drawing-card { flex: 1; display: flex; flex-direction: column; justify-content: center; margin: 0; }
                 @media screen {
+                    .portrait-page { padding: 5mm 8mm; }
                     .floor-layout-landscape { width: 297mm; min-height: 210mm; }
                     .floor-layout-portrait { min-height: 297mm; }
                     .export-layout { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -859,7 +863,7 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
                 .date { color: #555; flex: 0 0 auto; }
                 .section-title {
                     font-size: 12px;
-                    margin: 3mm 0 1mm;
+                    margin: 1.5mm 0 .7mm;
                     padding-bottom: .7mm;
                     border-bottom: 1px solid #b2b2b2;
                     break-after: avoid;
@@ -872,11 +876,12 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
                 .drawing-card figcaption { margin: 0 0 1mm; font-weight: 600; }
                 .drawing-size { color: #555; font-weight: normal; white-space: nowrap; }
                 .wall-columns { column-count: 2; column-gap: 4mm; }
-                .wall-columns .drawing-card { border-top: 1px solid #ccc; padding-top: 2mm; break-inside: avoid; }
+                .wall-columns .drawing-card { border-top: 1px solid #ccc; padding-top: 1mm; margin-bottom: 1mm; break-inside: avoid; }
+                .wall-columns figcaption { margin-bottom: .5mm; }
                 .wall-columns .pdf-scale { flex-basis: 15mm; }
-                .wall-position-list { margin-top: 1mm; font-size: 8pt; font-variant-numeric: tabular-nums; table-layout: fixed; }
+                .wall-position-list { margin-top: .5mm; font-size: 8pt; font-variant-numeric: tabular-nums; table-layout: fixed; }
                 .wall-position-list caption { text-align: left; font-size: 7.5pt; color: #444; margin-bottom: .5mm; }
-                .wall-position-list th, .wall-position-list td { text-align: right; padding: .6mm .8mm; }
+                .wall-position-list th, .wall-position-list td { text-align: right; padding: .4mm .8mm; }
                 .wall-position-list th:first-child, .wall-position-list td:first-child { text-align: left; }
                 .drawing-scale-row { display: flex; justify-content: center; align-items: flex-start; gap: 2mm; }
                 .drawing-scale-row img {
@@ -906,12 +911,12 @@ async function renderCombinedPdf(printWindow, onProgress = () => {}) {
                 th { border-bottom-color: #777; }
                 thead { display: table-header-group; }
                 tr { break-inside: avoid; }
-                .artwork-list { table-layout: fixed; font-size: 10pt; line-height: 1.45; }
-                .artwork-list td { width: 50%; padding: 2mm 2.5mm; overflow-wrap: anywhere; }
+                .artwork-list { table-layout: fixed; font-size: 10pt; line-height: 1.3; }
+                .artwork-list td { width: 50%; padding: 1mm 2.5mm; overflow-wrap: anywhere; }
                 .artwork-list td + td { border-left: 1px solid #d2d2d2; }
                 .artwork-entry-name { font-weight: 600; }
                 .artwork-entry-index, .artwork-entry-details { color: #50565b; font-weight: normal; }
-                .artwork-entry-details { font-size: 9pt; line-height: 1.5; }
+                .artwork-entry-details { font-size: 9pt; line-height: 1.3; }
                 .memo-box { white-space: pre-wrap; padding: 1mm 0; orphans: 2; widows: 2; }
                 .wall-exhibition-entry { margin: 0 0 2mm; overflow-wrap: anywhere; }
                 .wall-exhibition-entry h4, .wall-exhibition-entry p { margin: 0; }

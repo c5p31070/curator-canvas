@@ -37,6 +37,10 @@ async function test(){
     await ctx.renderCombinedPdf(printWindow);
     assert.deepEqual(loaded,['wall1','wall2','wall3']);
     assert(html.includes('column-count: 2'));
+    assert(html.includes('@page detailSheets { size: A4 portrait; margin: 5mm 8mm; }'));
+    assert(html.includes('.portrait-page { page: detailSheets; }'));
+    assert(html.includes('.floor-layout-portrait { page: portrait; }'));
+    assert(html.includes('.artwork-list td { width: 50%; padding: 1mm 2.5mm;'));
     assert(html.includes('A / wall1'));
     assert(html.includes('幅:600×奥:500×高:900 mm'));
     const buffer={width:100,height:100,toBlob:fn=>fn({})};
