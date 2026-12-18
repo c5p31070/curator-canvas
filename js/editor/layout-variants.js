@@ -7,7 +7,7 @@ window.isLayoutVariantBusy = () => isChangingLayoutVariant;
 
 function extractVariantLayout(state) {
     const keys = ['currentViewMode', 'selectedFloorId', 'selectedWallInfo',
-        'floorPlanJsonData', 'floorPlanData', 'wallPlanJsonData', 'archivedWallPlans'];
+        'floorPlanJsonData', 'floorPlanData', 'wallPlanJsonData', 'archivedWallPlans', 'generalLightingFloors'];
     const layout = {};
     keys.forEach(key => {
         if (state[key] !== undefined) layout[key] = state[key];
@@ -19,6 +19,7 @@ function extractVariantLayout(state) {
 function createVariantLayout(state, mode = 'all') {
     const layout = extractVariantLayout(state);
     if (mode === 'all') return layout;
+    layout.generalLightingFloors = [];
     if (!['walls', 'empty'].includes(mode)) throw new Error('不明な複製範囲です。');
     const filterPlan = raw => {
         if (!raw) return raw;

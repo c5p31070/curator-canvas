@@ -1046,6 +1046,7 @@
                 numberLabels: vertices.numberLabels || [],
                 colors: { ...colors }, wallColor: window.getFloorWallColor(floorId), wallSurfaces, venueId: activeVenueId,
                 widthCm: w, depthCm: h, ceilingCm: ceiling,
+                generalLighting: window.isGeneralLightingOn(floorId),
                 fixedLights: objects.filter(object => object.isLightObject && object.lightKind === 'fixed').map(light => {
                     const point = light.getCenterPoint();
                     return { position: [point.x / scale, ceiling, point.y / scale], on: light.lightOn !== false };

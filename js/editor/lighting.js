@@ -1,6 +1,22 @@
 // 固定ライト・ライトレール・スポットライトの配置、照射方向、角度、点灯状態を管理します。
 // Ceiling geometry belongs to the venue; spotlights and power belong to each layout.
 let lightingVisible = true;
+// 公募展の全体照明は共通設備と分け、配置案ごとに点灯中の階だけを記録する。
+let generalLightingFloors = new Set();
+window.getGeneralLightingFloors = () => [...generalLightingFloors];
+window.restoreGeneralLighting = floors => {
+    generalLightingFloors = new Set(Array.isArray(floors) ? floors.filter(isPublicFloor) : []);
+};
+window.isGeneralLightingOn = floor => isPublicFloor(floor) && generalLightingFloors.has(floor);
+
+function refreshGeneralLighting() {
+    const input = document.getElementById('generalLighting');
+    if (!input) return;
+    const available = isPublicFloor(selectedFloorId);
+    document.getElementById('generalLightingRow').hidden = !available;
+    input.checked = window.isGeneralLightingOn(selectedFloorId);
+    input.disabled = !available || lightingReadOnly();
+}
 try { lightingVisible = editorStorage.getItem('curator_canvas_lighting_visible') !== 'false'; } catch {}
 let lightingRenderBusy = false;
 let lightingPlacementMode = null;
@@ -509,6 +525,7 @@ function fillLightingSelect(id, items, value, empty) {
 }
 
 function refreshLightingControls() {
+    refreshGeneralLighting();
     window.refreshVenuePresetList?.();
     window.refreshLightRailCopyControls?.();
     const objects = currentViewMode === 'floor' ? canvas.getObjects() : [];
@@ -1010,6 +1027,16 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById(id)?.addEventListener('change', () => { flushPendingLightingEdit(); refreshLightingControls(); });
     });
     document.getElementById('lightingVisibility')?.addEventListener('change', event => toggleLightingVisibility(event.target.checked));
+    document.getElementById('generalLighting')?.addEventListener('change', event => {
+        if (!isPublicFloor(selectedFloorId) || lightingReadOnly() || isTransitioning ||
+            isUndoRedoOperation || window.isCombinedPdfBusy || !window.isDiagramReady?.()) {
+            refreshGeneralLighting();
+            return;
+        }
+        if (event.target.checked) generalLightingFloors.add(selectedFloorId);
+        else generalLightingFloors.delete(selectedFloorId);
+        saveState();
+    });
     document.getElementById('lightObjectSelect')?.addEventListener('change', event => {
         flushPendingLightingEdit(); selectedLightId = event.target.value; refreshLightingControls();
         const light = lightingById(selectedLightId);

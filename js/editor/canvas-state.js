@@ -109,6 +109,7 @@ function getSerializedCanvasData() {
     const data = {
         exhibitionTitle: exhibitionTitle,
         perspectiveAppearance: { ...perspectiveAppearance },
+        generalLightingFloors: window.getGeneralLightingFloors?.() || [],
         venueId: activeVenueId,
         scale: currentScale,
         currentViewMode: currentViewMode,
@@ -244,6 +245,7 @@ async function applyStateData(jsonString, callback) {
         window.rememberLegacyVenueWalls?.(parsed);
         window.restoreVenueLightingData?.(parsed);
         window.restoreLayoutVariants?.(parsed);
+        window.restoreGeneralLighting?.(parsed.generalLightingFloors);
         window.restorePerspectiveAppearance?.(parsed.perspectiveAppearance);
 
         const exhibitionTitle =

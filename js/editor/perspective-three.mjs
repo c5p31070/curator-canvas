@@ -261,8 +261,10 @@ export function buildPerspectiveScene(data) {
             mesh.position.copy(center); mesh.renderOrder = 2;
         }
     }
-    scene.add(new THREE.HemisphereLight('#f4f2ed', '#49372d', .68));
-    scene.add(new THREE.AmbientLight('#fff4e4', .18));
+    // 公募展の面照明は器具を描かず、天井からの拡散光と室内の反射光で表現する。
+    const general = data.venueId === 'public' && data.generalLighting === true;
+    scene.add(new THREE.HemisphereLight('#f4f2ed', '#49372d', general ? 2.25 : .68));
+    scene.add(new THREE.AmbientLight(general ? '#fffaf4' : '#fff4e4', general ? .82 : .18));
     const fixtureMaterial = remember(new THREE.MeshStandardMaterial({ color: '#202226', roughness: .5, metalness: .4 }));
     for (const spot of data.spots) {
         const position = vector(spot.position), direction = new THREE.Vector3(...spot.direction).normalize();
