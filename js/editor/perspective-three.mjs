@@ -68,17 +68,25 @@ function feltTexture() {
 }
 
 // 両面の壁でも影の判定位置をライト側へ寄せ、作品内照射の固定楕円も面上に描きます。
-function applyFixedPatches(material, patches, shadowSources) {
+const galleryDirection = new THREE.Vector3(-.36, 1, .24).normalize();
+function applyFixedPatches(material, patches, shadowSources, general) {
     material.onBeforeCompile = shader => {
+        let shadowChunk = THREE.ShaderChunk.shadowmap_vertex;
+        if (general) {
+            shader.uniforms.galleryDirection = { value: galleryDirection };
+            shader.vertexShader = 'uniform vec3 galleryDirection;\n' + shader.vertexShader;
+            shadowChunk = shadowChunk.replace('shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias',
+                'shadowWorldNormal * sign(dot(shadowWorldNormal, galleryDirection)) * directionalLightShadows[ i ].shadowNormalBias');
+        }
         if (shadowSources.length) {
             shader.uniforms.galleryShadowSources = { value: shadowSources };
             shader.vertexShader = `uniform vec3 galleryShadowSources[${shadowSources.length}];\n` + shader.vertexShader;
-            const shadowChunk = THREE.ShaderChunk.shadowmap_vertex.replace(
+            shadowChunk = shadowChunk.replace(
                 'shadowWorldPosition.xyz += shadowWorldNormal * spotLightShadows[ i ].shadowNormalBias;',
                 `shadowWorldPosition.xyz += shadowWorldNormal * (spotLightShadows[ i ].shadowNormalBias *
                     (dot(shadowWorldNormal, galleryShadowSources[ i ] - worldPosition.xyz) < 0.0 ? -1.0 : 1.0));`);
-            shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', shadowChunk);
         }
+        if (general || shadowSources.length) shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', shadowChunk);
         if (!patches.length) return;
         shader.vertexShader = 'varying vec3 galleryPosition; varying vec3 galleryNormal;\n' + shader.vertexShader;
         shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>',
@@ -135,8 +143,39 @@ function numberTexture(number, markBottom, background = null) {
     return texture;
 }
 
+// 公募展の天井光。図面全体を影の計算範囲に収め、視点移動中も影の位置を固定する。
+function addGalleryLighting(scene, data, shadowLights) {
+    const width = data.widthCm * CM, depth = data.depthCm * CM, height = data.ceilingCm * CM;
+    const center = new THREE.Vector3(width / 2, height / 2, depth / 2);
+    const distance = Math.hypot(width, height, depth) + 1;
+    const key = new THREE.DirectionalLight('#fff5e6', 1.85);
+    key.target.position.copy(center);
+    key.position.copy(galleryDirection).multiplyScalar(distance).add(center);
+    key.castShadow = true;
+    const camera = key.shadow.camera;
+    camera.position.copy(key.position);
+    camera.lookAt(center);
+    camera.updateMatrixWorld();
+    const bounds = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(width, height, depth))
+        .applyMatrix4(camera.matrixWorldInverse).expandByScalar(.25);
+    Object.assign(camera, {
+        left: bounds.min.x, right: bounds.max.x, bottom: bounds.min.y, top: bounds.max.y,
+        near: -bounds.max.z, far: -bounds.min.z
+    });
+    camera.updateProjectionMatrix();
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.radius = 3;
+    key.shadow.bias = -.00035;
+    key.shadow.normalBias = .012;
+    shadowLights.push(key);
+    const fill = new THREE.DirectionalLight('#e1ecff', .54);
+    fill.position.set(.6, .85, -.45);
+    scene.add(key, key.target, fill);
+}
+
 export function buildPerspectiveScene(data) {
     const scene = new THREE.Scene();
+    const general = data.venueId === 'public' && data.generalLighting === true;
     scene.background = new THREE.Color('#17191b');
     const camera = new THREE.PerspectiveCamera(FOV, 1, .02, Math.max(80, Math.hypot(data.widthCm, data.depthCm) * CM * 2));
     const resources = new Set(), sprites = [], shadowLights = [];
@@ -145,7 +184,7 @@ export function buildPerspectiveScene(data) {
     const shadowSources = data.spots.filter(spot => !spot.patch?.fixed).slice(0, 8).map(spot => vector(spot.position));
     const standard = settings => {
         const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .88, side: THREE.DoubleSide, ...settings });
-        applyFixedPatches(material, patches, shadowSources);
+        applyFixedPatches(material, patches, shadowSources, general);
         return remember(material);
     };
     const white = standard({ color: data.wallColor || '#eeeae4', vertexColors: false, roughness: .96 });
@@ -182,6 +221,7 @@ export function buildPerspectiveScene(data) {
         else if (sameColor(color, palette.ceiling) && [1, 11, 21].every(index => Math.abs(triangle[index] - data.ceilingCm) < .01)) kind = 'ceiling';
         else if (sameColor(color, palette.wall) || sameColor(color, palette.wall.map(value => value * .86))) kind = 'wall';
         else if (sameColor(color, palette.ink)) kind = 'ink';
+        else if (general && sameColor(color, palette.rail)) kind = 'rail';
         else if (sameColor(color, palette.rail) || sameColor(color, palette.caseMetal)) kind = 'metal';
         else if (sameColor(color, palette.frame) || sameColor(color, palette.frame.map(value => value * .86))) kind = 'frame';
         if (!batches.has(kind)) batches.set(kind, []);
@@ -201,7 +241,9 @@ export function buildPerspectiveScene(data) {
             for (let i = 0; i < position.count; i++) uv.push(position.getX(i) * 6, position.getZ(i) * 6);
             geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
         }
-        addMesh(geometry, materials[kind], kind !== 'ink');
+        const mesh = addMesh(geometry, kind === 'rail' ? materials.metal : materials[kind], kind !== 'ink');
+        // 上方の光が天井で遮られたり、レールの影が床を横切ったりしないようにする。
+        if (general && ['ceiling', 'rail', 'floor'].includes(kind)) mesh.castShadow = false;
     }
     const numberMaterials=new Map();
     for(const label of data.numberLabels || []) {
@@ -261,10 +303,9 @@ export function buildPerspectiveScene(data) {
             mesh.position.copy(center); mesh.renderOrder = 2;
         }
     }
-    // 公募展の面照明は器具を描かず、天井からの拡散光と室内の反射光で表現する。
-    const general = data.venueId === 'public' && data.generalLighting === true;
-    scene.add(new THREE.HemisphereLight('#f4f2ed', '#49372d', general ? 2.25 : .68));
-    scene.add(new THREE.AmbientLight(general ? '#fffaf4' : '#fff4e4', general ? .82 : .18));
+    scene.add(new THREE.HemisphereLight('#f4f2ed', '#49372d', general ? 1.05 : .68));
+    scene.add(new THREE.AmbientLight(general ? '#fffaf4' : '#fff4e4', general ? .52 : .18));
+    if (general) ceiling.emissive.setRGB(.24, .23, .21);
     const fixtureMaterial = remember(new THREE.MeshStandardMaterial({ color: '#202226', roughness: .5, metalness: .4 }));
     for (const spot of data.spots) {
         const position = vector(spot.position), direction = new THREE.Vector3(...spot.direction).normalize();
@@ -288,6 +329,8 @@ export function buildPerspectiveScene(data) {
         scene.add(light, light.target);
         shadowLights.push(light);
     }
+    // スポットライトの影の上限とは別に、会場全体で影マップを一枚だけ追加する。
+    if (general) addGalleryLighting(scene, data, shadowLights);
     for (const fixture of data.fixedLights || []) {
         const position = vector(fixture.position);
         const material = remember(new THREE.MeshStandardMaterial({ color: '#eee9df', roughness: .6,
