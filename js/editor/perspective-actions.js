@@ -4,7 +4,7 @@
     const surface = document.getElementById('perspectiveCanvas');
     const expand = document.getElementById('expandPerspective');
     const save = document.getElementById('savePerspectivePng');
-    const root = document.documentElement;
+    const root = document.getElementById('perspectiveViewport');
     let ownsFullscreen = false;
 
     function setExpanded(on) {
@@ -22,8 +22,8 @@
     expand.addEventListener('click', async () => {
         if (dialog.classList.contains('is-expanded')) return collapse();
         setExpanded(true);
-        // dialog 自体は全画面化できないため、文書を全画面にしてモーダルを維持する。
-        if (document.fullscreenElement || !root.requestFullscreen) return;
+        // ダイアログ内の描画領域と操作ボタンを一緒に最前面へ出す。
+        if (document.fullscreenElement || !root?.requestFullscreen) return;
         expand.disabled = true;
         try {
             await root.requestFullscreen();

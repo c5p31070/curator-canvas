@@ -116,6 +116,8 @@ function refreshLayoutVariants() {
 }
 
 async function applyVariantLayout(variant, sharedState) {
+    try { window.checkArtworkLayout?.(variant.layout); }
+    catch { throw new Error('「'+variant.name+'」に読み込めない図面があります。'); }
     const state = {
         ...variant.layout,
         exhibitionTitle: sharedState.exhibitionTitle,

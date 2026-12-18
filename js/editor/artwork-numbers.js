@@ -7,17 +7,25 @@
         Object.values(wallPlanJsonData).forEach(wall => { wall.json = updateArtworkPlan(wall.json, visitor); });
     };
     // 現在の案は編集中のデータを優先し、他案・保留壁の番号も予約する。
-    function visitLayout(layout, visit, rewrite = false) {
+    function visitLayout(layout, visit, rewrite = false, unreadable = null) {
         function scan(raw) {
             if (!raw) return raw;
-            const plan = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            let plan;
             function walk(objects) {
                 for (const obj of objects) {
                     if (obj.isArtwork && !obj.isFixture) visit(obj);
                     if (Array.isArray(obj.objects)) walk(obj.objects);
                 }
             }
-            walk(plan.objects);
+            try {
+                plan = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                if (!Array.isArray(plan?.objects)) throw new Error('図面データの形式を確認してください。');
+                walk(plan.objects);
+            } catch (error) {
+                if (!unreadable) throw error;
+                unreadable(raw);
+                return raw;
+            }
             return rewrite && typeof raw === 'string' ? JSON.stringify(plan) : raw;
         }
         for (const group of [layout.floorPlanData, layout.wallPlanJsonData, layout.archivedWallPlans]) {
@@ -33,18 +41,38 @@
             if (rewrite) layout.floorPlanJsonData = result;
         }
     }
+    window.checkArtworkLayout = layout => visitLayout(layout,()=>{});
     function numberAllocator() {
         const used = new Set();
-        const include = obj => { if (valid(obj.artworkNumber)) used.add(obj.artworkNumber); };
+        let max = 0;
+        const damaged = new Set();
+        const include = obj => {
+            const number = Number(obj.artworkNumber);
+            if (!valid(number)) return;
+            used.add(number);
+            max = Math.max(max,number);
+        };
+        // 一部が読めない場合も原文は保持し、確認できる最大番号より上で採番する。
+        const inspect = (layout,name) => visitLayout(layout,include,false,raw=>{
+            damaged.add(name);
+            const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
+            for (const match of text.matchAll(/"artworkNumber"\s*:\s*"?(\d+)/g)) include({artworkNumber:match[1]});
+        });
         savedArtworkCatalog.forEach(include);
-        visitLayout({floorPlanData,wallPlanJsonData,archivedWallPlans:window.archivedWallPlans}, include);
+        inspect({floorPlanData,wallPlanJsonData,archivedWallPlans:window.archivedWallPlans},'現在の配置案');
         for (const variant of layoutVariants) {
-            if (variant.id !== selectedLayoutVariantId && variant.layout) visitLayout(variant.layout,include);
+            if (variant.id !== selectedLayoutVariantId && variant.layout) inspect(variant.layout,variant.name || variant.id);
         }
         canvas.getObjects().filter(o => o.isArtwork && !o.isFixture).forEach(include);
-        let next = 1;
+        const warning = window.document?.getElementById('artworkNumberWarning');
+        if (warning) {
+            warning.hidden = !damaged.size;
+            warning.textContent = damaged.size ? [...damaged].join('、')+'の一部を読み込めません。欠番の再利用を停止しています。' : '';
+        }
+        let next = damaged.size ? max + 1 : 1;
         return function takeNumber() {
             while (used.has(next)) next++;
+            if (!valid(next)) throw new Error('安全に割り当てられる作品番号がありません。');
             return next++;
         };
     }

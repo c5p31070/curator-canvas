@@ -121,25 +121,14 @@ function setSelectedArtworkImage(target, source, rotation = 0) {
     window.flushPendingItemEditHistory?.();
     captureCurrentCanvasState();
     const id = target.artworkCatalogId;
-    const matches = object => object.isArtwork && (object === target || (id && object.artworkCatalogId === id));
-    const assign = object => {
-        object.artworkImage = source;
-        object.artworkImageRotation = source ? normalizeArtworkImageRotation(rotation) : 0;
-    };
-    assign(target);
-    canvas.getObjects().filter(matches).forEach(assign);
-    const entry = savedArtworkCatalog.find(item => item.id === id);
-    if (entry) assign(entry);
-    const records = [...Object.values(floorPlanData), ...Object.values(wallPlanJsonData)];
-    for (const variant of layoutVariants) if (variant.layout) records.push(...Object.values(variant.layout.floorPlanData || {}), ...Object.values(variant.layout.wallPlanJsonData || {}));
-    for (const record of records) {
-        if (!record.json || !id) continue;
-        let plan;
-        try { plan = typeof record.json === 'string' ? JSON.parse(record.json) : record.json; } catch { continue; }
-        let changed = false;
-        for (const object of plan.objects || []) if (matches(object)) { assign(object); changed = true; }
-        if (changed) record.json = typeof record.json === 'string' ? JSON.stringify(plan) : plan;
+    const image = {artworkImage:source,artworkImageRotation:source ? normalizeArtworkImageRotation(rotation) : 0};
+    if (!window.syncPlacedArtworkImages({id,...image},true)) {
+        alert('読み込めない図面があるため、作品画像の変更を中止しました。');
+        return;
     }
+    Object.assign(target,image);
+    const entry = id && savedArtworkCatalog.find(item => item.id === id);
+    if (entry) Object.assign(entry,image);
     refreshArtworkImageControls();
     saveState();
 }

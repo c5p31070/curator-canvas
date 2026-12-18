@@ -13,10 +13,10 @@ const element = () => {
 };
 const nodes = {};
 const get = id => nodes[id] ??= element();
-const root = element();
+const root = get('perspectiveViewport');
 const dialog = get('perspectiveDialog'), expand = get('expandPerspective');
 let download;
-const document = {...element(),documentElement:root,getElementById:get,
+const document = {...element(),documentElement:element(),getElementById:get,
     body:{appendChild(){}},createElement:()=>({click(){download=this.download;},remove(){}})};
 const context = vm.createContext({document,URL,setTimeout:fn=>fn()});
 vm.runInContext(fs.readFileSync('js/editor/perspective-actions.js','utf8'),context);
@@ -30,6 +30,7 @@ vm.runInContext(fs.readFileSync('js/editor/perspective-actions.js','utf8'),conte
     root.requestFullscreen=async()=>{document.fullscreenElement=root;};
     document.exitFullscreen=async()=>{document.fullscreenElement=null;};
     await expand.click();
+    assert.equal(document.fullscreenElement,root);
     document.fullscreenElement=null;
     document.fullscreenchange();
     assert.equal(expand['aria-pressed'],'false');
@@ -37,10 +38,10 @@ vm.runInContext(fs.readFileSync('js/editor/perspective-actions.js','utf8'),conte
     dialog.close();
     assert.equal(document.fullscreenElement,null);
     assert(get('savePerspectivePng').disabled);
-    document.fullscreenElement=root;
+    document.fullscreenElement=document.documentElement;
     await expand.click();
     await expand.click();
-    assert.equal(document.fullscreenElement,root);
+    assert.equal(document.fullscreenElement,document.documentElement);
     get('currentExhibitionName').textContent='展示/A';
     get('perspectiveDialogTitle').textContent='1階 — パース';
     get('perspectiveCanvas').toBlob=(cb,type)=>{

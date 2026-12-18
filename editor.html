@@ -504,6 +504,7 @@
                 </div>
 
                 <button id="btnArtworkHistory" class="btn btn-secondary" type="button">展示品履歴</button>
+                <p id="artworkNumberWarning" class="field-note" role="status" hidden></p>
                     <select id="savedArtworkSelect" hidden aria-hidden="true" tabindex="-1">
                         <option value="">保存済み展示品はありません</option>
                     </select>
@@ -1163,6 +1164,7 @@
         </form>
     </dialog>
     <dialog id="perspectiveDialog" aria-labelledby="perspectiveDialogTitle">
+        <div id="perspectiveViewport">
         <div class="perspective-header">
             <h2 id="perspectiveDialogTitle">パース</h2>
             <div class="perspective-actions">
@@ -1183,6 +1185,7 @@
             <button id="btnResetPerspectiveView" type="button">視点を戻す</button>
         </div>
         <p id="perspectiveSummary" class="field-note" role="status"></p>
+        </div>
     </dialog>
 
     <!-- 共有状態と保存形式 -->

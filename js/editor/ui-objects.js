@@ -32,18 +32,11 @@ function refreshArtworkCatalog() {
     window.refreshArtworkHistory?.();
 }
 
-function upsertArtworkCatalogEntry(data, preferredId = '') {
-    const existing = savedArtworkCatalog.find(item => item.id === preferredId) ||
-        savedArtworkCatalog.find(item => item.displayType === data.displayType &&
-            item.name === data.name && Number(item.cmWidth) === Number(data.cmWidth) &&
-            Number(item.cmHeight) === Number(data.cmHeight) && Number(item.cmDepth) === Number(data.cmDepth) &&
-            JSON.stringify(item.artworkOutline || null) === JSON.stringify(data.artworkOutline || null) &&
-            (!isHangingArtwork(data) || hangingArtworkDropCm(item) === hangingArtworkDropCm(data)) &&
-            (data.displayType !== 'sculpture' || (
-                normalizeSculptureBaseShape(item.sculptureBaseShape) === normalizeSculptureBaseShape(data.sculptureBaseShape) &&
-                JSON.stringify(normalizeSculpturePedestal(item.sculpturePedestal)) === JSON.stringify(normalizeSculpturePedestal(data.sculpturePedestal)))));
-    const id = existing?.id || (window.crypto?.randomUUID?.() || `artwork_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
-    const entry = { ...data, id, artworkNumber: existing?.artworkNumber || window.nextArtworkNumber() };
+function upsertArtworkCatalogEntry(data, preferredId = '', originalNumber = null) {
+    // 同名・同寸でも新規追加は別作品。履歴の更新はIDが一致する場合に限る。
+    const existing = preferredId && savedArtworkCatalog.find(item => item.id === preferredId);
+    const id = preferredId || (window.crypto?.randomUUID?.() || `artwork_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+    const entry = { ...existing, ...data, id, artworkNumber: existing?.artworkNumber || originalNumber || window.nextArtworkNumber() };
     if (existing) savedArtworkCatalog = savedArtworkCatalog.map(item => item.id === id ? entry : item);
     else savedArtworkCatalog = [...savedArtworkCatalog, entry];
     window.refreshArtworkCatalog();
@@ -71,13 +64,26 @@ window.updateArtworkCatalogEntry = obj => {
     }, obj.artworkCatalogId);
 };
 window.migrateArtworkCatalogFromPlans = () => {
+    const links = new Map();
     const registerPlan = raw => {
         if (!raw) return;
         let plan;
         try { plan = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { return; }
         const visit = objects => (objects || []).forEach(obj => {
             if (obj.isArtwork && !obj.isFixture) {
-                upsertArtworkCatalogEntry({
+                const number = Number.isSafeInteger(obj.artworkNumber) && obj.artworkNumber > 0 ? obj.artworkNumber : null;
+                const previous = findArtworkCatalogReference(obj) ||
+                    (!obj.artworkCatalogId && links.get(obj.fixedWallArtworkId));
+                if (previous) {
+                    obj.artworkCatalogId = previous.id;
+                    if (obj.fixedWallArtworkId) links.set(obj.fixedWallArtworkId,previous);
+                    if (!previous.artworkImage && obj.artworkImage) {
+                        previous.artworkImage = artworkImageSource(obj);
+                        previous.artworkImageRotation = artworkImageRotation(obj);
+                    }
+                    return;
+                }
+                obj.artworkCatalogId = upsertArtworkCatalogEntry({
                     name: obj.artworkName || '名称未設定',
                     description: obj.description || '',
                     displayType: obj.displayType || 'wall',
@@ -91,14 +97,17 @@ window.migrateArtworkCatalogFromPlans = () => {
                     artworkImage: artworkImageSource(obj),
                     artworkImageRotation: artworkImageRotation(obj),
                     artworkCenterHeightCm: window.getArtworkCenterHeightCm(obj)
-                }, obj.artworkCatalogId || '');
+                }, obj.artworkCatalogId || '', number);
+                if (obj.fixedWallArtworkId) links.set(obj.fixedWallArtworkId,savedArtworkCatalog.at(-1));
             }
             if (Array.isArray(obj.objects)) visit(obj.objects);
         });
         visit(plan.objects);
+        return typeof raw === 'string' ? JSON.stringify(plan) : plan;
     };
-    Object.values(floorPlanData).forEach(floor => registerPlan(floor.json));
-    Object.values(wallPlanJsonData || {}).forEach(wall => registerPlan(wall.json));
+    for (const records of [floorPlanData,wallPlanJsonData,window.archivedWallPlans]) {
+        for (const record of Object.values(records || {})) record.json = registerPlan(record.json) ?? record.json;
+    }
     refreshArtworkCatalog();
 };
 
@@ -258,7 +267,10 @@ function initializeObjectControlsUi() {
                 document.getElementById('addAsFixture')?.checked;
             if (centerHeight === null && ['floor', 'sculpture'].includes(displayType)) centerHeight = cmH / 2;
 
-            const catalogId = addAsFixture ? '' : upsertArtworkCatalogEntry({
+            if (preferredCatalogId && !savedArtworkCatalog.some(item=>item.id===preferredCatalogId)) {
+                return alert('展示品履歴を開き直してください。');
+            }
+            const catalogId = addAsFixture ? '' : preferredCatalogId || upsertArtworkCatalogEntry({
                 name: nameText,
                 description: descriptionEl ? descriptionEl.value.trim() : '',
                 displayType,
@@ -272,7 +284,7 @@ function initializeObjectControlsUi() {
                 artworkImage: window.getPendingArtworkImage?.() || '',
                 artworkImageRotation: window.getPendingArtworkImageRotation?.() || 0,
                 artworkCenterHeightCm: centerHeight
-            }, preferredCatalogId);
+            });
 
             let pxW = cmW * currentScale;
             const isFloorPlan = currentViewMode === 'floor';

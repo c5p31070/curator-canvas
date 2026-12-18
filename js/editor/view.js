@@ -30,11 +30,14 @@ function findArtworkCatalogReference(artwork) {
     const exact = savedArtworkCatalog.find(item => item.id === artwork.artworkCatalogId);
     if (exact) return exact;
     // 履歴から削除した作品を同名・同寸の別作品に再接続しない。
-    if (artwork.artworkCatalogId && artwork.artworkNumber) return null;
+    if (artwork.artworkCatalogId) return null;
     // Older plans were catalogued without writing the resulting ID back to
     // their objects. Recover only an unambiguous name-and-size match.
     const name = String(artwork.artworkName || artwork.objects?.[1]?.text || artwork.item?.(1)?.text || '').trim();
-    const matches = savedArtworkCatalog.filter(item => String(item.name || '').trim() === name &&
+    const matches = savedArtworkCatalog.filter(item =>
+        (!artwork.artworkNumber || artwork.artworkNumber === item.artworkNumber) &&
+        (!artwork.displayType || !item.displayType || artwork.displayType === item.displayType) &&
+        String(item.name || '').trim() === name &&
         Number(item.cmWidth) === (Number(artwork.cmWidth) || 150) &&
         Number(item.cmHeight) === (Number(artwork.cmHeight) || 100) &&
         Number(item.cmDepth) === (Number(artwork.cmDepth) || 5) &&

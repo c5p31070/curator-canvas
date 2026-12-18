@@ -2,33 +2,47 @@
 (() => {
     const parse = raw => typeof raw === 'string' ? JSON.parse(raw) : structuredClone(raw || {objects:[]});
     const encode = (raw, plan) => typeof raw === 'string' ? JSON.stringify(plan) : plan;
-    window.preservePlacedArtworkImages = item => {
-        if (!item.artworkImage || !item.id) return true;
+    // 履歴削除時は不足分のみ補い、明示的な画像編集時は削除・回転も全配置案に反映する。
+    window.syncPlacedArtworkImages = (item,replace = false) => {
+        if (!item.id || (!replace && !item.artworkImage)) return true;
         const patches = [];
         const assign = object => {
-            if (!object.isArtwork || object.artworkCatalogId !== item.id) return false;
-            object.artworkImage ||= item.artworkImage;
-            object.artworkImageRotation ??= item.artworkImageRotation || 0;
+            if (!object.isArtwork || object.isFixture || object.artworkCatalogId !== item.id) return false;
+            if (replace || !object.artworkImage) object.artworkImage = item.artworkImage;
+            if (replace || object.artworkImageRotation == null) object.artworkImageRotation = item.artworkImageRotation || 0;
             return true;
         };
         try {
             const layouts = [{floorPlanData,wallPlanJsonData,archivedWallPlans:window.archivedWallPlans},
                 ...layoutVariants.map(v=>v.layout).filter(Boolean)];
             for (const layout of layouts) {
-                for (const records of [layout.floorPlanData,layout.wallPlanJsonData,layout.archivedWallPlans]) {
-                    for (const record of Object.values(records || {})) {
+                const records = [layout.floorPlanData,layout.wallPlanJsonData,layout.archivedWallPlans];
+                if (layout.floorPlanJsonData && !layout.floorPlanData?.[layout.selectedFloorId]?.json) {
+                    records.push([{json:layout.floorPlanJsonData,legacy:layout}]);
+                }
+                for (const group of records) {
+                    for (const record of Object.values(group || {})) {
                         if (!record.json) continue;
                         const plan = parse(record.json);
                         let changed = false;
-                        for (const obj of plan.objects) if (assign(obj)) changed = true;
+                        function visit(objects) {
+                            for (const obj of objects) {
+                                if (assign(obj)) changed = true;
+                                if (Array.isArray(obj.objects)) visit(obj.objects);
+                            }
+                        }
+                        visit(plan.objects);
                         if (changed) patches.push([record,encode(record.json,plan)]);
                     }
                 }
             }
-            for (const [record,json] of patches) record.json = json;
+            for (const [record,json] of patches) {
+                if (record.legacy) record.legacy.floorPlanJsonData = json;
+                else record.json = json;
+            }
             for (const layout of layouts.slice(1)) {
                 const floor = layout.floorPlanData?.[layout.selectedFloorId];
-                if (floor) layout.floorPlanJsonData = floor.json;
+                if (floor?.json) layout.floorPlanJsonData = floor.json;
             }
             floorPlanJsonData = floorPlanData[selectedFloorId]?.json ?? floorPlanJsonData;
             canvas.getObjects().forEach(assign);
@@ -38,6 +52,7 @@
             return false;
         }
     };
+    window.preservePlacedArtworkImages = item => window.syncPlacedArtworkImages(item);
 
     // 壁の左端と床を基準に再配置する。背景画像上の座標と管理設備は別に扱う。
     window.rescaleWallContents = (objects, frame, next, scale, oldHeight) => {
